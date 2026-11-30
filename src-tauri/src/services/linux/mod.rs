@@ -165,6 +165,44 @@ fn is_self_name(name: &str) -> bool {
     )
 }
 
+/// What a backend window turned out to be.
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum WindowIdentity {
+    /// Another application's window.
+    App(DetectedWindow),
+    /// One of this app's own windows, which is never reported.
+    Own,
+    /// Neither a process nor a window class to name it by.
+    Unknown,
+}
+
+/// Resolves a backend window to an app identity.
+fn identify_window(window: WindowInfo, self_pid: u32) -> WindowIdentity {
+    if window.pid == Some(self_pid) {
+        return WindowIdentity::Own;
+    }
+    let Some(primary) = window
+        .pid
+        .and_then(process::process_name)
+        .or_else(|| (!window.class.is_empty()).then(|| window.class.clone()))
+    else {
+        return WindowIdentity::Unknown;
+    };
+    if is_self_name(&primary) {
+        return WindowIdentity::Own;
+    }
+    let comm = window.pid.and_then(process::comm_name);
+    let exe_path = window.pid.and_then(process::exe_path);
+    let aliases = process::build_aliases(&primary, &window.class, comm.as_deref());
+    WindowIdentity::App(DetectedWindow {
+        process_name: primary,
+        exe_path,
+        aliases,
+        title: window.title,
+        pid: window.pid,
+    })
+}
+
 /// A window resolved to an app identity, ready for the engine.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DetectedWindow {
@@ -185,6 +223,8 @@ pub struct LinuxDetector {
     detected_once: bool,
     scanner: ProcessScanner,
     self_pid: u32,
+    /// Whether this tick's focused window was one of our own.
+    own_window_focused: bool,
 }
 
 impl LinuxDetector {
@@ -199,6 +239,7 @@ impl LinuxDetector {
             detected_once: false,
             scanner: ProcessScanner::default(),
             self_pid: std::process::id(),
+            own_window_focused: false,
         };
         detector.detect();
         detector
@@ -246,6 +287,7 @@ impl LinuxDetector {
 
     /// Call once per watcher tick; re-detects backends when needed.
     pub fn tick(&mut self) {
+        self.own_window_focused = false;
         self.ticks_since_detect = self.ticks_since_detect.saturating_add(1);
         let degraded = self.window_backend.is_none() || self.idle_backend.is_none();
         if self.unavailable_streak >= MAX_UNAVAILABLE_STREAK
@@ -262,37 +304,27 @@ impl LinuxDetector {
             .unwrap_or(0)
     }
 
-    /// Resolves a backend window to an app identity; `None` for our own window.
-    fn identify(&self, window: WindowInfo) -> Option<DetectedWindow> {
-        if window.pid == Some(self.self_pid) {
-            return None;
-        }
-        let primary = window
-            .pid
-            .and_then(process::process_name)
-            .or_else(|| (!window.class.is_empty()).then(|| window.class.clone()))?;
-        if is_self_name(&primary) {
-            return None;
-        }
-        let comm = window.pid.and_then(process::comm_name);
-        let exe_path = window.pid.and_then(process::exe_path);
-        let aliases = process::build_aliases(&primary, &window.class, comm.as_deref());
-        Some(DetectedWindow {
-            process_name: primary,
-            exe_path,
-            aliases,
-            title: window.title,
-            pid: window.pid,
-        })
+    /// Whether the window focused on this tick belongs to this app. The watcher
+    /// uses it to tell "our own window" apart from "nothing focused".
+    pub fn own_window_focused(&self) -> bool {
+        self.own_window_focused
     }
 
     /// Focused window from the active backend (no fallback).
     fn backend_foreground(&mut self) -> Option<DetectedWindow> {
+        self.own_window_focused = false;
         let backend = self.window_backend?;
         match backend.focused() {
             Ok(window) => {
                 self.unavailable_streak = 0;
-                window.and_then(|w| self.identify(w))
+                match window.map(|w| identify_window(w, self.self_pid)) {
+                    Some(WindowIdentity::App(detected)) => Some(detected),
+                    Some(WindowIdentity::Own) => {
+                        self.own_window_focused = true;
+                        None
+                    }
+                    Some(WindowIdentity::Unknown) | None => None,
+                }
             }
             Err(BackendUnavailable) => {
                 self.unavailable_streak += 1;
@@ -535,6 +567,51 @@ mod tests {
             "rocketchat-desktop"
         ));
         assert!(!same_app_name("code", "cursor"));
+    }
+
+    #[test]
+    fn identify_window_own_pid_is_own() {
+        let window = WindowInfo {
+            pid: Some(4242),
+            title: "Better Rich Presence".to_string(),
+            ..Default::default()
+        };
+        assert_eq!(identify_window(window, 4242), WindowIdentity::Own);
+    }
+
+    #[test]
+    fn identify_window_own_name_without_pid_is_own() {
+        let window = WindowInfo {
+            class: "better-rich-presence".to_string(),
+            ..Default::default()
+        };
+        assert_eq!(identify_window(window, 4242), WindowIdentity::Own);
+    }
+
+    #[test]
+    fn identify_window_without_pid_or_class_is_unknown() {
+        let window = WindowInfo {
+            title: "Untitled".to_string(),
+            ..Default::default()
+        };
+        assert_eq!(identify_window(window, 4242), WindowIdentity::Unknown);
+    }
+
+    #[test]
+    fn identify_window_names_other_apps_by_class() {
+        let window = WindowInfo {
+            class: "code".to_string(),
+            title: "main.rs - project - Visual Studio Code".to_string(),
+            ..Default::default()
+        };
+        match identify_window(window, 4242) {
+            WindowIdentity::App(detected) => {
+                assert_eq!(detected.process_name, "code");
+                assert_eq!(detected.title, "main.rs - project - Visual Studio Code");
+                assert_eq!(detected.pid, None);
+            }
+            other => panic!("expected an app window, got {other:?}"),
+        }
     }
 
     #[test]

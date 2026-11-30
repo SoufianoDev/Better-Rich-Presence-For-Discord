@@ -1,10 +1,10 @@
-import { Plus, Search } from "lucide-react";
+import { Activity, ListOrdered, Plus, Search } from "lucide-react";
 import { useState } from "react";
 import { AppList } from "../components/AppList";
 import { useClaudeCode } from "../hooks/useClaudeCode";
 import { usePresence } from "../hooks/usePresence";
 import { ProcessPicker } from "../components/ProcessPicker";
-import { SegmentedControl } from "../components/SegmentedControl";
+import { SegmentedControl, type SegmentedOption } from "../components/SegmentedControl";
 import { useAppRules } from "../hooks/useAppRules";
 import { AppRule } from "../types";
 import { getDefaultProcessRules } from "../utils/processDefaults";
@@ -16,19 +16,17 @@ interface AppsProps {
   onPriorityModeChange: (priorityMode: boolean) => void;
 }
 
-const PRESENCE_MODES: {
-  value: "dynamic" | "priority";
-  label: string;
-  hint: string;
-}[] = [
+const PRESENCE_MODES: SegmentedOption<"dynamic" | "priority">[] = [
   {
     value: "dynamic",
     label: "Dynamic",
+    icon: Activity,
     hint: "Discord shows whatever app you're using and switches along with you.",
   },
   {
     value: "priority",
     label: "Priority list",
+    icon: ListOrdered,
     hint: "Discord sticks to the highest app in this list that's running, even while you use something else.",
   },
 ];
@@ -114,12 +112,13 @@ export function Apps({ priorityMode, onPriorityModeChange }: AppsProps) {
             <Plus size={14} strokeWidth={3.5} /> Add app
           </button>
         </div>
-        <div className="flex">
+        <div className="mt-3">
           <SegmentedControl
             label="Presence mode"
             options={PRESENCE_MODES}
             value={priorityMode ? "priority" : "dynamic"}
             onChange={(mode) => onPriorityModeChange(mode === "priority")}
+            fullWidth
           />
         </div>
         <p className="text-[12px] leading-snug text-muted-ink">

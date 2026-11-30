@@ -1,8 +1,11 @@
+import type { LucideIcon } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 
-interface SegmentedOption<T extends string> {
+export interface SegmentedOption<T extends string> {
   value: T;
   label: string;
+  /** Icon drawn before the label. */
+  icon?: LucideIcon;
   /** One friendly sentence shown in a tooltip while the option is hovered or focused. */
   hint?: string;
 }
@@ -13,6 +16,8 @@ interface SegmentedControlProps<T extends string> {
   options: SegmentedOption<T>[];
   value: T;
   onChange: (value: T) => void;
+  /** Stretch to the container's width, splitting it evenly between the options. */
+  fullWidth?: boolean;
 }
 
 /** One-of-many choice shown as joined buttons. A radio group: arrow keys move the selection. */
@@ -21,6 +26,7 @@ export function SegmentedControl<T extends string>({
   options,
   value,
   onChange,
+  fullWidth = false,
 }: SegmentedControlProps<T>) {
   const buttons = useRef<(HTMLButtonElement | null)[]>([]);
   const hintId = useId();
@@ -48,6 +54,11 @@ export function SegmentedControl<T extends string>({
   const selectedIndex = options.findIndex((option) => option.value === value);
   const tabStop = Math.max(selectedIndex, 0);
 
+  // A full-width control puts the last option far right, so its hint lines up with that edge.
+  const hintOnLastOption =
+    fullWidth && options.length > 1 && shownIndex === options.length - 1;
+  const tooltipSide = hintOnLastOption ? "right-0" : "left-0";
+
   const selectAt = (index: number) => {
     if (options.length === 0) return;
     const next = (index + options.length) % options.length;
@@ -66,17 +77,19 @@ export function SegmentedControl<T extends string>({
   };
 
   return (
-    <div className="relative flex shrink-0">
+    <div className={fullWidth ? "relative flex w-full" : "relative flex shrink-0"}>
       <div
         role="radiogroup"
         aria-label={label}
-        className="flex neo-border overflow-hidden"
+        className={fullWidth ? "flex flex-1 neo-border overflow-hidden" : "flex neo-border overflow-hidden"}
         style={{ borderRadius: "6px" }}
       >
         {options.map((option, index) => {
           const selected = option.value === value;
+          const Icon = option.icon;
           let className =
-            "px-3 py-1.5 text-[12px] font-display font-bold uppercase whitespace-nowrap cursor-pointer transition-colors focus-visible:outline-offset-[-3px] focus-visible:outline-white";
+            "flex items-center justify-center gap-2 px-4 py-2.5 text-[13px] font-display font-bold uppercase whitespace-nowrap cursor-pointer transition-colors focus-visible:outline-offset-[-3px] focus-visible:outline-white";
+          if (fullWidth) className += " flex-1 min-w-0";
           if (index > 0) className += " border-l-[3px] border-[var(--neo-border-color)]";
           className += selected
             ? " bg-primary text-white"
@@ -108,7 +121,10 @@ export function SegmentedControl<T extends string>({
               onBlur={() => setFocused(null)}
               className={className}
             >
-              {option.label}
+              {Icon && (
+                <Icon size={16} strokeWidth={2.75} aria-hidden="true" className="shrink-0" />
+              )}
+              <span className="truncate">{option.label}</span>
             </button>
           );
         })}
@@ -127,7 +143,7 @@ export function SegmentedControl<T extends string>({
       {shownHint && (
         <div
           aria-hidden="true"
-          className="absolute left-0 top-full z-20 mt-2 w-max max-w-[260px] px-3 py-2 bg-surface-indigo text-ink text-[12px] leading-snug neo-border-2 neo-shadow-sm pointer-events-none"
+          className={`absolute ${tooltipSide} top-full z-20 mt-2 w-max max-w-[min(260px,100%)] px-3 py-2 bg-surface-indigo text-ink text-[12px] leading-snug neo-border-2 neo-shadow-sm pointer-events-none`}
           style={{ borderRadius: "6px" }}
         >
           {shownHint}

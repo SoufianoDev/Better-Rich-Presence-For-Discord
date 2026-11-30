@@ -174,6 +174,30 @@ pub fn ide_state(
     }
 }
 
+fn without_exe_suffix(name: &str) -> &str {
+    let name = name.trim();
+    match name.len().checked_sub(4) {
+        Some(idx) if name.is_char_boundary(idx) && name[idx..].eq_ignore_ascii_case(".exe") => {
+            &name[..idx]
+        }
+        _ => name,
+    }
+}
+
+/// The window title to build a presence from. Activity detection reports the
+/// process name as the title when it cannot read a real one (for example
+/// `code` or `code.exe`); such a title carries no window content, so it is
+/// returned as `""`. Any other title is returned unchanged.
+pub fn meaningful_window_title<'a>(process_name: &str, window_title: &'a str) -> &'a str {
+    let process = without_exe_suffix(process_name);
+    let title = without_exe_suffix(window_title);
+    if !process.is_empty() && title.to_lowercase() == process.to_lowercase() {
+        ""
+    } else {
+        window_title
+    }
+}
+
 /// Whether an Apps rule still has the text the "Add app" picker fills in
 /// (`details` = app name or empty, `state` = `Working` or empty). Such a rule
 /// gives way to the richer IDE presence (file, workspace, language icon);
@@ -188,6 +212,41 @@ pub fn rule_has_default_text(display_name: &str, details: &str, state: &str) -> 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn title_repeating_the_process_name_is_dropped() {
+        assert_eq!(meaningful_window_title("code", "code"), "");
+        assert_eq!(meaningful_window_title("Code.exe", "code.exe"), "");
+        assert_eq!(meaningful_window_title("code.exe", " Code "), "");
+        assert_eq!(meaningful_window_title("code", "code.EXE"), "");
+        // Case folding and the `.exe` check also work on non-ASCII names.
+        assert_eq!(meaningful_window_title("Códe", "códe"), "");
+        assert_eq!(meaningful_window_title("CÓDE.exe", "códe"), "");
+        assert_eq!(meaningful_window_title("日本", "日本"), "");
+    }
+
+    #[test]
+    fn real_titles_are_kept_unchanged() {
+        let title = "main.rs - code - Visual Studio Code";
+        assert_eq!(meaningful_window_title("code", title), title);
+        assert_eq!(meaningful_window_title("code", "codex"), "codex");
+        assert_eq!(meaningful_window_title("code", " main.rs "), " main.rs ");
+        assert_eq!(meaningful_window_title("code", ""), "");
+        // Only one trailing `.exe` is ignored, and nothing inside the name.
+        assert_eq!(
+            meaningful_window_title("code.exe", "code.exe.exe"),
+            "code.exe.exe"
+        );
+        assert_eq!(meaningful_window_title("code", "code .exe"), "code .exe");
+        // A process name that normalizes to nothing never hides a title.
+        assert_eq!(meaningful_window_title("", "Report Q3"), "Report Q3");
+        assert_eq!(meaningful_window_title("", ".exe"), ".exe");
+        assert_eq!(meaningful_window_title(".exe", ".exe"), ".exe");
+        assert_eq!(meaningful_window_title(".exe", "Report Q3"), "Report Q3");
+        // Non-ASCII input must not panic on the `.exe` check.
+        assert_eq!(meaningful_window_title("日本", "Report"), "Report");
+        assert_eq!(meaningful_window_title("code", "日本"), "日本");
+    }
 
     #[test]
     fn default_rule_text_is_detected() {

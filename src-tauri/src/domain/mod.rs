@@ -7,3 +7,4 @@ pub mod language;
 pub mod presence;
 pub mod startup;
 pub mod tray;
+pub mod window_focus;

@@ -9,8 +9,8 @@ use crate::domain::claude_code::{
 use crate::domain::editor::{parse_editor_title, EditorTitleContext};
 use crate::domain::language::{detect_language, language_icon_url};
 use crate::domain::presence::{
-    activity_name, ide_details, ide_state, resolve_large_image, resolve_small_image, rule_details,
-    rule_has_default_text,
+    activity_name, ide_details, ide_state, meaningful_window_title, resolve_large_image,
+    resolve_small_image, rule_details, rule_has_default_text,
 };
 use crate::models::types::{
     AppRule, AppState, ClaudeSessionSummary, EngineCommand, EngineEvent, PresenceData,
@@ -57,6 +57,30 @@ struct WindowSnapshot {
     window_title: String,
     is_prioritized: bool,
     foreground_app: Option<String>,
+}
+
+impl WindowSnapshot {
+    /// Builds a snapshot from a detection event. Detection reports the process
+    /// name as the title when it cannot read a real one; that placeholder is
+    /// dropped here so nothing downstream parses it as window content.
+    fn from_detection(
+        process_name: String,
+        exe_path: Option<String>,
+        aliases: Vec<String>,
+        window_title: String,
+        is_prioritized: bool,
+        foreground_app: Option<String>,
+    ) -> Self {
+        let window_title = meaningful_window_title(&process_name, &window_title).to_string();
+        Self {
+            process_name,
+            exe_path,
+            aliases,
+            window_title,
+            is_prioritized,
+            foreground_app,
+        }
+    }
 }
 
 pub struct PresenceEngine {
@@ -171,14 +195,14 @@ impl PresenceEngine {
                 Some(event) = rx.recv() => {
                     match event {
                         EngineEvent::WindowChanged { process_name, exe_path, aliases, window_title, is_prioritized, foreground_app } => {
-                            let snapshot = WindowSnapshot {
+                            let snapshot = WindowSnapshot::from_detection(
                                 process_name,
                                 exe_path,
                                 aliases,
                                 window_title,
                                 is_prioritized,
                                 foreground_app,
-                            };
+                            );
                             self.last_window_snapshot = Some(snapshot.clone());
 
                             let settings = self.app_state.get_settings().await;
@@ -1571,6 +1595,103 @@ mod tests {
 
         let untitled = build_fallback_presence(&registry, "my-tool", "", None, None, None);
         assert_eq!(untitled.state, "Active");
+    }
+
+    fn detected(process_name: &str, exe_path: Option<&str>, window_title: &str) -> WindowSnapshot {
+        WindowSnapshot::from_detection(
+            process_name.to_string(),
+            exe_path.map(str::to_string),
+            Vec::new(),
+            window_title.to_string(),
+            false,
+            None,
+        )
+    }
+
+    #[test]
+    fn test_snapshot_drops_a_title_that_repeats_the_process_name() {
+        assert_eq!(detected("code", None, "code").window_title, "");
+        assert_eq!(detected("Code.exe", None, "code.exe").window_title, "");
+        assert_eq!(
+            detected("code", None, "main.rs - code - Visual Studio Code").window_title,
+            "main.rs - code - Visual Studio Code"
+        );
+        // The raw detected name decides, even when it resolves to another app.
+        let fork = detected(
+            "chrome.exe",
+            Some(r"C:\Program Files\Helium\chrome.exe"),
+            "chrome.exe",
+        );
+        assert_eq!(fork.window_title, "");
+    }
+
+    #[test]
+    fn test_process_name_title_is_not_parsed_as_window_content() {
+        let registry = AppRegistry::new();
+
+        // Editor reported by the process-scan fallback: no workspace, file or badge.
+        let app = registry.find_app("code").expect("vscode is in the catalog");
+        let snapshot = detected("code", None, "code");
+        let (ide_ctx, editor_ctx) = extract_editor_context(Some(app), &snapshot.window_title);
+        assert!(ide_ctx.is_none());
+        let editor_ctx = editor_ctx.expect("editor apps always get a context");
+        let data = build_editor_presence(app, None, None, None, &editor_ctx, 0);
+        assert_eq!(data.details, "Visual Studio Code");
+        assert_eq!(data.state, "Active");
+        assert_eq!(data.small_image, "");
+        assert_eq!(data.small_text, "");
+
+        // App outside the catalog: the process name is not its activity.
+        let snapshot = detected("my-tool", None, "my-tool");
+        let data = build_fallback_presence(
+            &registry,
+            &snapshot.process_name,
+            &snapshot.window_title,
+            None,
+            None,
+            None,
+        );
+        assert_eq!(data.state, "Active");
+
+        // Rule template: `{title}` renders empty.
+        let mut notes = AppRule::new("notes", "Notes", "Writing {title}", "Focus mode", "auto");
+        notes.enabled = true;
+        let snapshot = detected("notes", None, "notes");
+        let data = build_presence_from_rule(
+            &registry,
+            &notes,
+            &snapshot.process_name,
+            &snapshot.window_title,
+            None,
+            true,
+        );
+        assert_eq!(data.details, "Notes - Writing");
+
+        // A real title still yields the file, workspace and language badge.
+        let snapshot = detected("code", None, "main.rs - code - Visual Studio Code");
+        let (ide_ctx, _) = extract_editor_context(Some(app), &snapshot.window_title);
+        let ide_ctx = ide_ctx.expect("a VS Code title parses as an IDE window");
+        let data = prepared(crate::services::activity_builder::ActivityBuilder::build(
+            &ide_ctx, 0,
+        ));
+        assert_eq!(data.details, "Visual Studio Code · code");
+        assert_eq!(data.state, "Editing main.rs (Rust)");
+        assert!(
+            data.small_image.ends_with("/rust.png"),
+            "{}",
+            data.small_image
+        );
+        assert_eq!(data.small_text, "Rust");
+    }
+
+    #[test]
+    fn test_browser_fork_is_resolved_from_its_path_when_the_title_is_a_placeholder() {
+        let registry = AppRegistry::new();
+        let fork = detected("chromium", Some("/opt/helium/chromium"), "chromium");
+        assert_eq!(
+            resolve_window_effective_name(&fork, &[], &registry),
+            "helium"
+        );
     }
 
     #[test]

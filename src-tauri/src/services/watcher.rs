@@ -50,6 +50,7 @@ pub fn start_window_watcher(tx: Sender<EngineEvent>, app_state: AppState) {
         let mut last_window_title = String::new();
         // `Some(minutes)` while idle, so every new idle minute is reported.
         let mut last_idle_minutes: Option<u32> = None;
+        let mut keeping_last_window = false;
 
         let mut ticker = interval(Duration::from_secs(2));
 
@@ -116,7 +117,30 @@ pub fn start_window_watcher(tx: Sender<EngineEvent>, app_state: AppState) {
                 None
             };
 
-            if let Some((
+            // Our own window is hidden from detection. While it has focus the last
+            // reported app is kept, so opening this app does not clear the presence.
+            #[cfg(target_os = "windows")]
+            let own_window_focused = win32::own_window_focused();
+            #[cfg(target_os = "linux")]
+            let own_window_focused = linux.own_window_focused();
+            #[cfg(not(any(target_os = "windows", target_os = "linux")))]
+            let own_window_focused = false;
+
+            let keep_last_window = crate::domain::window_focus::keeps_last_window(
+                own_window_focused,
+                &last_process_name,
+                window_info.as_ref().map(|window| window.0.as_str()),
+            );
+            if keep_last_window != keeping_last_window {
+                if keep_last_window {
+                    debug!("Own window focused — keeping {}", last_process_name);
+                }
+                keeping_last_window = keep_last_window;
+            }
+
+            if keep_last_window {
+                // No event: the engine keeps the presence it already has.
+            } else if let Some((
                 process_name,
                 exe_path,
                 aliases,
@@ -206,6 +230,20 @@ mod win32 {
         0
     }
 
+    /// Whether the foreground window belongs to this process.
+    pub fn own_window_focused() -> bool {
+        unsafe {
+            let hwnd = GetForegroundWindow();
+            if hwnd.0.is_null() {
+                return false;
+            }
+
+            let mut pid = 0;
+            GetWindowThreadProcessId(hwnd, Some(&mut pid));
+            pid != 0 && pid == std::process::id()
+        }
+    }
+
     pub fn get_foreground_window_info(
         sys: &mut System,
     ) -> Option<(String, Option<String>, String)> {
@@ -218,7 +256,7 @@ mod win32 {
             let mut pid = 0;
             GetWindowThreadProcessId(hwnd, Some(&mut pid));
 
-            if pid == 0 {
+            if pid == 0 || pid == std::process::id() {
                 return None;
             }
 

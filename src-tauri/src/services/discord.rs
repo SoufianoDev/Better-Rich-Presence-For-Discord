@@ -15,21 +15,89 @@
 //!                                                        discord_presence::Client
 //! ```
 //!
-//! The RPC thread owns the `Client`, processes `EngineCommand`s, and implements
-//! an exponential-backoff watchdog for automatic reconnection.
+//! ## Connection Lifecycle
+//!
+//! Exactly one `discord_presence::Client` (and its internal retry thread) is
+//! alive at any time. While Discord is unavailable, the crate's own 5-second
+//! retry loop waits for it to start. The RPC thread shuts the active client down
+//! before starting a replacement on a lost connection, on a Client ID switch, or
+//! on a 60-second safety-net interval while disconnected.
 
 use crate::models::types::{EngineCommand, PresenceData, DEFAULT_CLIENT_ID};
 use discord_presence::models::rich_presence::DisplayType;
-use std::sync::atomic::{AtomicBool, Ordering};
+use log::{debug, error, info, warn};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::mpsc::{Receiver, Sender};
 use std::sync::Arc;
 use std::thread;
-use std::time::Duration;
-
-use log::{debug, error, info, warn};
+use std::time::{Duration, Instant};
 
 /// Discord Application ID constant imported from types.
 const DISCORD_APP_ID: u64 = DEFAULT_CLIENT_ID;
+
+/// Safety-net interval for restarting a disconnected client whose internal
+/// retry loop may have exited (e.g. on a stale socket `ConnectionRefused`).
+const FORCED_RESTART_INTERVAL: Duration = Duration::from_secs(60);
+
+/// Polling cadence and ceiling when waiting for a newly switched Client ID
+/// connection to come up while Discord was already connected.
+const CLIENT_SWITCH_POLL_INTERVAL: Duration = Duration::from_millis(50);
+const CLIENT_SWITCH_WAIT_TIMEOUT: Duration = Duration::from_secs(2);
+
+// ---------------------------------------------------------------------------
+// OutageClock — pure safety-net timer for continuous outages
+// ---------------------------------------------------------------------------
+
+/// Tracks how long Discord has been continuously disconnected so the RPC loop
+/// can trigger a safety-net client restart once every [`FORCED_RESTART_INTERVAL`].
+#[derive(Debug, Default)]
+struct OutageClock {
+    last_attempt: Option<Instant>,
+}
+
+impl OutageClock {
+    /// Returns `true` when a forced restart is due for a continuous outage.
+    ///
+    /// Resets when `connected` is `true`. On the first disconnected call,
+    /// records the outage start and returns `false`; thereafter returns `true`
+    /// once per [`FORCED_RESTART_INTERVAL`].
+    fn restart_due(&mut self, connected: bool, now: Instant) -> bool {
+        if connected {
+            self.last_attempt = None;
+            return false;
+        }
+
+        match self.last_attempt {
+            None => {
+                self.last_attempt = Some(now);
+                false
+            }
+            Some(since) if now.saturating_duration_since(since) >= FORCED_RESTART_INTERVAL => {
+                self.last_attempt = Some(now);
+                true
+            }
+            Some(_) => false,
+        }
+    }
+
+    /// Records that a client restart just completed at `now`, pushing the next
+    /// forced restart to [`FORCED_RESTART_INTERVAL`] after `now`.
+    fn restarted(&mut self, now: Instant) {
+        self.last_attempt = Some(now);
+    }
+}
+
+// ---------------------------------------------------------------------------
+// ConnectionState — atomics shared across DiscordHandle, RPC loop, callbacks
+// ---------------------------------------------------------------------------
+
+#[derive(Default)]
+struct ConnectionState {
+    connected: AtomicBool,
+    restart_requested: AtomicBool,
+    outage_logged: AtomicBool,
+    generation: AtomicU64,
+}
 
 // ---------------------------------------------------------------------------
 // DiscordHandle — send-side interface for the rest of the app
@@ -39,7 +107,7 @@ const DISCORD_APP_ID: u64 = DEFAULT_CLIENT_ID;
 #[derive(Clone)]
 pub struct DiscordHandle {
     tx: Sender<EngineCommand>,
-    connected: Arc<AtomicBool>,
+    state: Arc<ConnectionState>,
 }
 
 impl DiscordHandle {
@@ -57,7 +125,7 @@ impl DiscordHandle {
 
     /// Check whether the Discord client reports itself as connected.
     pub fn is_connected(&self) -> bool {
-        self.connected.load(Ordering::Relaxed)
+        self.state.connected.load(Ordering::Acquire)
     }
 }
 
@@ -73,43 +141,50 @@ pub struct DiscordManager {
 impl DiscordManager {
     /// Spawn the Discord RPC thread and return `(DiscordManager, DiscordHandle)`.
     ///
-    /// The thread will:
-    /// 1. Create a `discord_presence::Client`.
-    /// 2. Register `on_ready` and `on_error` callbacks.
-    /// 3. Call `client.start()` to initiate IPC.
-    /// 4. Loop, receiving `EngineCommand`s and applying them.
-    /// 5. On disconnection, attempt reconnect with exponential backoff.
+    /// The thread owns a single `discord_presence::Client`, processes
+    /// `EngineCommand`s, and restarts the client (shutting down the previous
+    /// one first) after a lost connection, on a Client ID switch, or on the
+    /// 60-second safety-net interval while disconnected.
     pub fn new(app_handle: tauri::AppHandle) -> (Self, DiscordHandle) {
         let (tx, rx): (Sender<EngineCommand>, Receiver<EngineCommand>) = std::sync::mpsc::channel();
-        let connected = Arc::new(AtomicBool::new(false));
-        let connected_clone = Arc::clone(&connected);
+        let state = Arc::new(ConnectionState::default());
+        let state_clone = Arc::clone(&state);
 
         let handle = thread::Builder::new()
             .name("discord-rpc".into())
             .spawn(move || {
-                Self::rpc_thread_main(rx, connected_clone, app_handle);
+                Self::rpc_thread_main(rx, state_clone, app_handle);
             })
             .expect("Failed to spawn Discord RPC thread");
 
-        let discord_handle = DiscordHandle { tx, connected };
+        let discord_handle = DiscordHandle { tx, state };
         (DiscordManager { _handle: handle }, discord_handle)
     }
 
-    /// Helper to register Event callbacks for client
+    /// Register event callbacks for a specific client generation.
+    ///
+    /// Callbacks run on the crate's internal thread, so they only flip atomics
+    /// and perform side effects on real state transitions. Stale generations
+    /// return immediately so a shutting-down client cannot mutate shared state.
     fn register_callbacks(
         client: &mut discord_presence::Client,
         client_id: u64,
-        connected: Arc<AtomicBool>,
+        generation: u64,
+        shared: Arc<ConnectionState>,
         app_handle: tauri::AppHandle,
     ) {
         use crate::models::types::DiscordUser;
         use tauri::{Emitter, Manager};
 
-        let connected_ready = Arc::clone(&connected);
+        let shared_ready = Arc::clone(&shared);
         let app_ready = app_handle.clone();
         client
             .on_ready(move |ctx| {
-                connected_ready.store(true, Ordering::Relaxed);
+                if shared_ready.generation.load(Ordering::Acquire) != generation {
+                    return;
+                }
+                shared_ready.connected.store(true, Ordering::Release);
+                shared_ready.outage_logged.store(false, Ordering::Release);
 
                 let mut logged_user = false;
                 if let discord_presence::models::EventData::Ready(ref ready_event) = ctx.event {
@@ -162,134 +237,195 @@ impl DiscordManager {
             })
             .persist();
 
-        let connected_err = Arc::clone(&connected);
-        let app_err = app_handle.clone();
+        let shared_conn = Arc::clone(&shared);
+        client
+            .on_connected(move |_ctx| {
+                if shared_conn.generation.load(Ordering::Acquire) != generation {
+                    return;
+                }
+                shared_conn.connected.store(true, Ordering::Release);
+                shared_conn.outage_logged.store(false, Ordering::Release);
+            })
+            .persist();
+
+        let shared_disc = Arc::clone(&shared);
+        let app_disc = app_handle.clone();
+        client
+            .on_disconnected(move |_ctx| {
+                if shared_disc.generation.load(Ordering::Acquire) != generation {
+                    return;
+                }
+                if shared_disc.connected.swap(false, Ordering::AcqRel) {
+                    handle_connection_lost(client_id, &shared_disc, &app_disc);
+                }
+                // Request a restart so shutdown() resets the crate's global READY
+                // flag and Ready fires again with user info once Discord returns.
+                shared_disc.restart_requested.store(true, Ordering::Release);
+            })
+            .persist();
+
+        let shared_err = shared;
+        let app_err = app_handle;
         client
             .on_error(move |_ctx| {
-                error!("RPC client encountered an error (client_id={})", client_id);
-                connected_err.store(false, Ordering::Relaxed);
-
-                if let Some(state) = app_err.try_state::<crate::models::types::AppState>() {
-                    let mut inner = tauri::async_runtime::block_on(state.inner.write());
-                    inner.discord_user = None;
+                if shared_err.generation.load(Ordering::Acquire) != generation {
+                    return;
                 }
-
-                let _ = app_err.emit("discord-user-updated", Option::<DiscordUser>::None);
+                if shared_err.connected.swap(false, Ordering::AcqRel) {
+                    handle_connection_lost(client_id, &shared_err, &app_err);
+                } else if !shared_err.outage_logged.swap(true, Ordering::AcqRel) {
+                    warn!(
+                        "Discord is not running — waiting for it to start (checking every 5s) (client_id={})",
+                        client_id
+                    );
+                }
             })
             .persist();
     }
 
-    /// Main loop for the RPC thread. Owns the `discord_presence::Client`.
-    fn rpc_thread_main(
-        rx: Receiver<EngineCommand>,
-        connected: Arc<AtomicBool>,
-        app_handle: tauri::AppHandle,
-    ) {
-        // Exponential backoff delays (seconds).
-        let backoff_steps: &[u64] = &[3, 5, 10, 30, 60];
-        let mut backoff_idx: usize = 0;
-        let mut current_client_id = DISCORD_APP_ID;
-
-        // Create the discord client
-        let mut client = discord_presence::Client::new(current_client_id);
-
-        // Register callbacks
+    fn start_client(
+        client_id: u64,
+        generation: u64,
+        shared: &Arc<ConnectionState>,
+        app_handle: &tauri::AppHandle,
+    ) -> discord_presence::Client {
+        let mut client = discord_presence::Client::new(client_id);
         Self::register_callbacks(
             &mut client,
-            current_client_id,
-            Arc::clone(&connected),
+            client_id,
+            generation,
+            Arc::clone(shared),
             app_handle.clone(),
         );
-
-        // Attempt to start the IPC connection
-        info!("Starting IPC client (app_id={})", current_client_id);
         client.start();
+        client
+    }
 
-        // Give the handshake a moment
-        thread::sleep(Duration::from_secs(2));
+    /// Shut down the outgoing client before starting its replacement so only one
+    /// crate retry thread exists and the crate-global READY flag is reset.
+    fn restart_client(
+        old: discord_presence::Client,
+        client_id: u64,
+        shared: &Arc<ConnectionState>,
+        app_handle: &tauri::AppHandle,
+    ) -> discord_presence::Client {
+        // Advance generation first so any callback firing while the old thread
+        // winds down becomes a no-op.
+        let next_gen = shared.generation.fetch_add(1, Ordering::AcqRel) + 1;
+        // Shutdown joins the crate thread and resets READY; ignore the error
+        // when the thread already exited (e.g. after ConnectionRefused).
+        let _ = old.shutdown();
+        shared.connected.store(false, Ordering::Release);
+        shared.restart_requested.store(false, Ordering::Release);
+        Self::start_client(client_id, next_gen, shared, app_handle)
+    }
 
-        // Main command loop
+    fn shutdown_client(client: discord_presence::Client, shared: &ConnectionState) {
+        shared.generation.fetch_add(1, Ordering::AcqRel);
+        let _ = client.shutdown();
+        shared.connected.store(false, Ordering::Release);
+    }
+
+    /// Poll `connected` briefly after a Client ID switch while previously
+    /// connected so the first activity for the new Client ID is not dropped.
+    fn wait_until_connected(shared: &ConnectionState, timeout: Duration) {
+        let deadline = Instant::now() + timeout;
+        while !shared.connected.load(Ordering::Acquire) {
+            let now = Instant::now();
+            if now >= deadline {
+                break;
+            }
+            thread::sleep(CLIENT_SWITCH_POLL_INTERVAL.min(deadline.saturating_duration_since(now)));
+        }
+    }
+
+    /// Main loop for the RPC thread. Owns the single `discord_presence::Client`.
+    fn rpc_thread_main(
+        rx: Receiver<EngineCommand>,
+        shared: Arc<ConnectionState>,
+        app_handle: tauri::AppHandle,
+    ) {
+        let mut current_client_id = DISCORD_APP_ID;
+        let mut outage = OutageClock::default();
+
+        info!("Starting IPC client (app_id={})", current_client_id);
+        let initial_gen = shared.generation.load(Ordering::Acquire);
+        let mut client = Self::start_client(current_client_id, initial_gen, &shared, &app_handle);
+
         loop {
-            // Try to receive with a timeout so we can periodically check health
             match rx.recv_timeout(Duration::from_secs(1)) {
-                Ok(cmd) => {
-                    match cmd {
-                        EngineCommand::SetActivity { client_id, data } => {
-                            if client_id != current_client_id {
-                                info!(
-                                    "Switching Discord Client ID from {} to {}",
-                                    current_client_id, client_id
-                                );
+                Ok(cmd) => match cmd {
+                    EngineCommand::SetActivity { client_id, data } => {
+                        if client_id != current_client_id {
+                            info!(
+                                "Switching Discord Client ID from {} to {}",
+                                current_client_id, client_id
+                            );
+                            let was_connected = shared.connected.load(Ordering::Acquire);
+                            if was_connected {
                                 let _ = client.clear_activity();
-                                connected.store(false, Ordering::Relaxed);
-                                thread::sleep(Duration::from_millis(500));
-
-                                client = discord_presence::Client::new(client_id);
-                                current_client_id = client_id;
-
-                                Self::register_callbacks(
-                                    &mut client,
-                                    current_client_id,
-                                    Arc::clone(&connected),
-                                    app_handle.clone(),
-                                );
-
-                                client.start();
-                                thread::sleep(Duration::from_secs(2));
                             }
-
-                            Self::apply_activity(&mut client, current_client_id, &data, &connected);
-                            // Reset backoff on successful interaction
-                            backoff_idx = 0;
+                            current_client_id = client_id;
+                            client = Self::restart_client(
+                                client,
+                                current_client_id,
+                                &shared,
+                                &app_handle,
+                            );
+                            outage.restarted(Instant::now());
+                            if was_connected {
+                                Self::wait_until_connected(&shared, CLIENT_SWITCH_WAIT_TIMEOUT);
+                            }
                         }
-                        EngineCommand::ClearActivity => {
+
+                        if shared.connected.load(Ordering::Acquire) {
+                            Self::apply_activity(&mut client, &data);
+                        } else {
+                            debug!("Discord offline — skipped activity update");
+                        }
+                    }
+                    EngineCommand::ClearActivity => {
+                        if shared.connected.load(Ordering::Acquire) {
                             info!("Clearing activity");
                             if let Err(e) = client.clear_activity() {
                                 warn!("Failed to clear activity: {}", e);
                             }
                         }
-                        EngineCommand::Disconnect => {
-                            info!("Disconnect requested — shutting down");
-                            let _ = client.clear_activity();
-                            // The client will be dropped, closing the connection.
-                            return;
-                        }
                     }
-                }
-                Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {
-                    // Watchdog: if we believe we should be connected but aren't,
-                    // attempt a reconnect with backoff.
-                    if !connected.load(Ordering::Relaxed) {
-                        let delay = backoff_steps[backoff_idx.min(backoff_steps.len() - 1)];
-                        warn!(
-                            "Connection lost — reconnecting in {}s (attempt #{}) (client_id={})",
-                            delay,
-                            backoff_idx + 1,
-                            current_client_id
-                        );
-                        thread::sleep(Duration::from_secs(delay));
-
-                        // Re-create the client for a fresh connection attempt
-                        client = discord_presence::Client::new(current_client_id);
-
-                        Self::register_callbacks(
-                            &mut client,
-                            current_client_id,
-                            Arc::clone(&connected),
-                            app_handle.clone(),
-                        );
-
-                        client.start();
-                        thread::sleep(Duration::from_secs(2));
-
-                        if backoff_idx < backoff_steps.len() - 1 {
-                            backoff_idx += 1;
+                    EngineCommand::Disconnect => {
+                        info!("Disconnect requested — shutting down");
+                        if shared.connected.load(Ordering::Acquire) {
+                            let _ = client.clear_activity();
                         }
+                        Self::shutdown_client(client, &shared);
+                        return;
+                    }
+                },
+                Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {
+                    let restart_requested = shared.restart_requested.swap(false, Ordering::AcqRel);
+                    let connected = shared.connected.load(Ordering::Acquire);
+                    let forced_restart =
+                        !restart_requested && outage.restart_due(connected, Instant::now());
+
+                    if restart_requested || forced_restart {
+                        if forced_restart {
+                            debug!(
+                                "Discord still unavailable after {}s — restarting IPC client (client_id={})",
+                                FORCED_RESTART_INTERVAL.as_secs(),
+                                current_client_id
+                            );
+                        }
+                        client =
+                            Self::restart_client(client, current_client_id, &shared, &app_handle);
+                        outage.restarted(Instant::now());
                     }
                 }
                 Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => {
                     info!("Command channel closed — shutting down RPC thread");
-                    let _ = client.clear_activity();
+                    if shared.connected.load(Ordering::Acquire) {
+                        let _ = client.clear_activity();
+                    }
+                    Self::shutdown_client(client, &shared);
                     return;
                 }
             }
@@ -297,12 +433,10 @@ impl DiscordManager {
     }
 
     /// Apply a `PresenceData` as a Discord activity.
-    fn apply_activity(
-        client: &mut discord_presence::Client,
-        _client_id: u64,
-        data: &PresenceData,
-        connected: &Arc<AtomicBool>,
-    ) {
+    ///
+    /// A failure does not touch the connection state: the crate's callbacks own
+    /// it, and flipping it here would hide the lost-connection transition from them.
+    fn apply_activity(client: &mut discord_presence::Client, data: &PresenceData) {
         // Helper to enforce Discord string limits (2 - 128 bytes)
         let format_string = |s: &str| -> String {
             let mut trimmed = s.trim().to_string();
@@ -381,15 +515,28 @@ impl DiscordManager {
 
             act
         }) {
-            Ok(_) => {
-                connected.store(true, Ordering::Relaxed);
-            }
-            Err(e) => {
-                error!("Failed to set activity: {}", e);
-                connected.store(false, Ordering::Relaxed);
-            }
+            Ok(_) => {}
+            Err(e) => error!("Failed to set activity: {}", e),
         }
     }
+}
+
+fn handle_connection_lost(client_id: u64, shared: &ConnectionState, app_handle: &tauri::AppHandle) {
+    use crate::models::types::DiscordUser;
+    use tauri::{Emitter, Manager};
+
+    shared.outage_logged.store(true, Ordering::Release);
+    warn!(
+        "Discord connection lost — waiting for it to come back (client_id={})",
+        client_id
+    );
+
+    if let Some(state) = app_handle.try_state::<crate::models::types::AppState>() {
+        let mut inner = tauri::async_runtime::block_on(state.inner.write());
+        inner.discord_user = None;
+    }
+
+    let _ = app_handle.emit("discord-user-updated", Option::<DiscordUser>::None);
 }
 
 fn short_icon_label(url: &str) -> &str {
@@ -402,4 +549,103 @@ fn short_icon_label(url: &str) -> &str {
         .next()
         .filter(|s| !s.is_empty())
         .unwrap_or(trimmed)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn outage_clock_not_due_while_connected() {
+        let mut clock = OutageClock::default();
+        let t0 = Instant::now();
+
+        assert!(!clock.restart_due(true, t0));
+        assert!(!clock.restart_due(true, t0 + FORCED_RESTART_INTERVAL));
+        assert!(!clock.restart_due(true, t0 + FORCED_RESTART_INTERVAL * 2));
+    }
+
+    #[test]
+    fn outage_clock_not_due_before_interval() {
+        let mut clock = OutageClock::default();
+        let t0 = Instant::now();
+
+        assert!(!clock.restart_due(false, t0));
+        assert!(!clock.restart_due(false, t0 + Duration::from_secs(30)));
+        assert!(!clock.restart_due(false, t0 + FORCED_RESTART_INTERVAL - Duration::from_secs(1)));
+    }
+
+    #[test]
+    fn outage_clock_due_at_interval() {
+        let mut clock = OutageClock::default();
+        let t0 = Instant::now();
+
+        assert!(!clock.restart_due(false, t0));
+        assert!(clock.restart_due(false, t0 + FORCED_RESTART_INTERVAL));
+    }
+
+    #[test]
+    fn outage_clock_not_due_again_right_after_restarted() {
+        let mut clock = OutageClock::default();
+        let t0 = Instant::now();
+
+        assert!(!clock.restart_due(false, t0));
+        let t1 = t0 + FORCED_RESTART_INTERVAL;
+        assert!(clock.restart_due(false, t1));
+
+        clock.restarted(t1);
+        assert!(!clock.restart_due(false, t1));
+        assert!(!clock.restart_due(false, t1 + FORCED_RESTART_INTERVAL - Duration::from_secs(1)));
+    }
+
+    #[test]
+    fn outage_clock_due_again_after_restarted_interval() {
+        let mut clock = OutageClock::default();
+        let t0 = Instant::now();
+
+        assert!(!clock.restart_due(false, t0));
+        let t1 = t0 + FORCED_RESTART_INTERVAL;
+        assert!(clock.restart_due(false, t1));
+
+        // Account for time spent joining the previous client during restart.
+        let after_restart = t1 + Duration::from_secs(3);
+        clock.restarted(after_restart);
+        assert!(!clock.restart_due(
+            false,
+            after_restart + FORCED_RESTART_INTERVAL - Duration::from_secs(1)
+        ));
+        assert!(clock.restart_due(false, after_restart + FORCED_RESTART_INTERVAL));
+    }
+
+    #[test]
+    fn outage_clock_resets_after_connect() {
+        let mut clock = OutageClock::default();
+        let t0 = Instant::now();
+
+        assert!(!clock.restart_due(false, t0));
+        assert!(!clock.restart_due(false, t0 + Duration::from_secs(50)));
+        assert!(!clock.restart_due(true, t0 + Duration::from_secs(55)));
+
+        let second_outage = t0 + Duration::from_secs(58);
+        assert!(!clock.restart_due(false, second_outage));
+        assert!(!clock.restart_due(false, t0 + FORCED_RESTART_INTERVAL));
+        assert!(!clock.restart_due(
+            false,
+            second_outage + FORCED_RESTART_INTERVAL - Duration::from_secs(1)
+        ));
+        assert!(clock.restart_due(false, second_outage + FORCED_RESTART_INTERVAL));
+    }
+
+    #[test]
+    fn outage_clock_restarted_delays_next_forced_restart() {
+        let mut clock = OutageClock::default();
+        let t0 = Instant::now();
+
+        assert!(!clock.restart_due(false, t0));
+        let switch_at = t0 + Duration::from_secs(20);
+        clock.restarted(switch_at);
+
+        assert!(!clock.restart_due(false, t0 + FORCED_RESTART_INTERVAL));
+        assert!(clock.restart_due(false, switch_at + FORCED_RESTART_INTERVAL));
+    }
 }

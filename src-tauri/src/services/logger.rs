@@ -16,6 +16,9 @@ static LOGGER: OnceLock<AppLogger> = OnceLock::new();
 
 const INTERNAL_ROOTS: &[&str] = &["better_rich_presence_lib", "better_rich_presence"];
 
+// The crate logs every failed attempt at error level while Discord is closed; `services/discord.rs` logs transitions instead.
+const DISCORD_CONNECTION_MANAGER_TARGET: &str = "discord_presence::connection::manager";
+
 #[derive(Clone, serde::Serialize)]
 struct LogPayload {
     level: String,
@@ -31,12 +34,17 @@ pub struct LogFilter {
 
 impl Default for LogFilter {
     fn default() -> Self {
+        let mut rules: Vec<(String, LevelFilter)> = INTERNAL_ROOTS
+            .iter()
+            .map(|&root| (root.to_string(), LevelFilter::Debug))
+            .collect();
+        rules.push((
+            DISCORD_CONNECTION_MANAGER_TARGET.to_string(),
+            LevelFilter::Off,
+        ));
         Self {
             default_level: LevelFilter::Warn,
-            rules: INTERNAL_ROOTS
-                .iter()
-                .map(|&root| (root.to_string(), LevelFilter::Debug))
-                .collect(),
+            rules,
         }
     }
 }
@@ -528,6 +536,25 @@ mod tests {
         assert!(colored.contains("Switch:"));
         assert!(colored.contains("Discord"));
         assert!(colored.contains("Visual Studio Code"));
+    }
+
+    #[test]
+    fn default_filter_silences_discord_connection_manager_only() {
+        let filter = LogFilter::default();
+
+        assert!(!filter.enabled("discord_presence::connection::manager", Level::Error));
+        assert!(filter.enabled("discord_presence::connection", Level::Warn));
+        assert!(filter.enabled("discord_presence::connection", Level::Error));
+        assert!(filter.enabled("discord_presence::client", Level::Warn));
+        assert!(filter.enabled("discord_presence::client", Level::Error));
+    }
+
+    #[test]
+    fn rust_log_can_reenable_discord_connection_manager() {
+        let filter = LogFilter::from_env_str("discord_presence::connection::manager=error");
+
+        assert!(filter.enabled("discord_presence::connection::manager", Level::Error));
+        assert!(!filter.enabled("discord_presence::connection::manager", Level::Warn));
     }
 
     #[test]
