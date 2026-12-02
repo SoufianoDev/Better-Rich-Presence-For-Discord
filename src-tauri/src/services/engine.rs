@@ -175,17 +175,17 @@ impl PresenceEngine {
                                 } else {
                                     self.pre_idle_data = Some(data);
                                 }
-                            } else {
+                            } else if !self.is_idle {
+                                // While idle the flag stays set so that resuming restores
+                                // the window instead of the ended session.
                                 self.claude_override_active = false;
                                 info!("Claude Code ended → restoring window presence");
-                                if !self.is_idle {
-                                    self.restore_window_presence(
-                                        &mut settle_task,
-                                        &mut rate_limit_task,
-                                        &flush_tx,
-                                    )
-                                    .await;
-                                }
+                                self.restore_window_presence(
+                                    &mut settle_task,
+                                    &mut rate_limit_task,
+                                    &flush_tx,
+                                )
+                                .await;
                             }
                         }
                     }
@@ -243,13 +243,17 @@ impl PresenceEngine {
                                     }
                                 } else {
                                     debug!(
-                                        "Window {} ignored (Claude Code has higher priority)",
+                                        "Window {} ignored (Claude Code takes precedence)",
                                         window_label
                                     );
                                 }
                                 continue;
                             }
-                            // This app outranks Claude Code (or no session): show the window.
+                            // No session, or this app is shown instead of it. A Claude Code
+                            // update still queued would delay this app by another rate-limit window.
+                            if self.claude_override_active && !self.is_idle {
+                                self.clear_pending(&mut rate_limit_task);
+                            }
                             self.claude_override_active = false;
 
                             match self.resolve_window_presence(&snapshot, &rules).await {
@@ -351,17 +355,15 @@ impl PresenceEngine {
                                 } else {
                                     self.pre_idle_data = Some(claude_data);
                                 }
-                            } else if self.claude_override_active {
+                            } else if self.claude_override_active && !self.is_idle {
                                 self.claude_override_active = false;
                                 info!("Claude Code ended → restoring window presence");
-                                if !self.is_idle {
-                                    self.restore_window_presence(
-                                        &mut settle_task,
-                                        &mut rate_limit_task,
-                                        &flush_tx,
-                                    )
-                                    .await;
-                                }
+                                self.restore_window_presence(
+                                    &mut settle_task,
+                                    &mut rate_limit_task,
+                                    &flush_tx,
+                                )
+                                .await;
                             }
                         }
                         EngineEvent::SelectClaudeCodeSession(session_id) => {
@@ -413,17 +415,15 @@ impl PresenceEngine {
                         EngineEvent::ClaudeCodeDisconnected => {
                             self.claude_tracker.clear();
                             self.sync_claude_status().await;
-                            if self.claude_override_active {
+                            if self.claude_override_active && !self.is_idle {
                                 self.claude_override_active = false;
-                                info!("Claude Code ended → restoring window presence");
-                                if !self.is_idle {
-                                    self.restore_window_presence(
-                                        &mut settle_task,
-                                        &mut rate_limit_task,
-                                        &flush_tx,
-                                    )
-                                    .await;
-                                }
+                                info!("Claude Code hidden → restoring window presence");
+                                self.restore_window_presence(
+                                    &mut settle_task,
+                                    &mut rate_limit_task,
+                                    &flush_tx,
+                                )
+                                .await;
                             }
                         }
                         EngineEvent::ClaudeCodeConfigChanged => {
@@ -463,17 +463,15 @@ impl PresenceEngine {
                                     continue;
                                 }
                             }
-                            if self.claude_override_active {
+                            if self.claude_override_active && !self.is_idle {
                                 self.claude_override_active = false;
-                                info!("Claude Code ended → restoring window presence");
-                                if !self.is_idle {
-                                    self.restore_window_presence(
-                                        &mut settle_task,
-                                        &mut rate_limit_task,
-                                        &flush_tx,
-                                    )
-                                    .await;
-                                }
+                                info!("Claude Code hidden → restoring window presence");
+                                self.restore_window_presence(
+                                    &mut settle_task,
+                                    &mut rate_limit_task,
+                                    &flush_tx,
+                                )
+                                .await;
                             }
                         }
                         EngineEvent::ClearPresence => {
@@ -730,8 +728,8 @@ impl PresenceEngine {
     }
 
     /// The Claude Code session to show instead of the window presence: the active
-    /// session, when the integration is on and Claude Code's entry in the Apps
-    /// list outranks the app window detection selected.
+    /// session, when the integration is on and Claude Code takes precedence over
+    /// the app window detection selected (see [`claude_code_takes_precedence`]).
     async fn shown_claude_session(&self, settings: &Settings) -> Option<ClaudeSession> {
         if !settings.claude_code_enabled {
             return None;
@@ -746,7 +744,12 @@ impl PresenceEngine {
             .iter()
             .map(|r| (r.process_name.as_str(), r.enabled))
             .collect();
-        claude_code_takes_precedence(&ranked, window_app.as_deref()).then(|| session.clone())
+        claude_code_takes_precedence(
+            &ranked,
+            window_app.as_deref(),
+            settings.priority_mode_enabled,
+        )
+        .then(|| session.clone())
     }
 
     async fn restore_window_presence(

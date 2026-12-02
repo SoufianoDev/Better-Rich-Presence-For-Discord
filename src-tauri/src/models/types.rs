@@ -323,6 +323,10 @@ fn default_claude_code_show_chat_title() -> bool {
     true
 }
 
+fn default_update_check_enabled() -> bool {
+    true
+}
+
 /// User-configurable application settings, persisted via `tauri-plugin-store`.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Settings {
@@ -354,6 +358,9 @@ pub struct Settings {
     /// Whether to include the active chat title in Discord's `state` line.
     #[serde(default = "default_claude_code_show_chat_title")]
     pub claude_code_show_chat_title: bool,
+    /// Whether new versions are looked up automatically.
+    #[serde(default = "default_update_check_enabled")]
+    pub update_check_enabled: bool,
 }
 
 impl Default for Settings {
@@ -371,6 +378,7 @@ impl Default for Settings {
             claude_code_port: default_claude_code_port(),
             claude_code_timeout_minutes: default_claude_code_timeout_minutes(),
             claude_code_show_chat_title: default_claude_code_show_chat_title(),
+            update_check_enabled: default_update_check_enabled(),
         }
     }
 }

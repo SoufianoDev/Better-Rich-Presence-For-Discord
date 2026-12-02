@@ -110,6 +110,10 @@ Every `tasks.md` includes a "Verification" group and ends with a "Documentation"
 - Describe what changed and why, and how you checked it.
 - Write commit messages in English, in the style of the existing history (`feat: ...`, `fix(scope): ...`, `docs: ...`).
 
+## Releases
+
+Maintainers publish versions with a tag and the release workflow. See [docs/Releasing.md](docs/Releasing.md). Local builds need no signing key.
+
 ## License
 
 By contributing, you agree that your contributions are licensed under the [MIT License](LICENSE).

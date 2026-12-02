@@ -53,6 +53,31 @@ export interface Settings {
   claude_code_timeout_minutes: number;
   /** Whether to include the active chat title in Discord's state line */
   claude_code_show_chat_title: boolean;
+  /** Whether new versions are looked up automatically */
+  update_check_enabled: boolean;
+}
+
+export type UpdatePhase =
+  | "idle"
+  | "checking"
+  | "up_to_date"
+  | "available"
+  | "downloading"
+  | "installing"
+  | "check_failed"
+  | "install_failed";
+
+/** Payload of `get_update_status` and the `update-status-changed` event */
+export interface UpdateStatus {
+  phase: UpdatePhase;
+  current_version: string;
+  /** Newer version on offer; kept while it is installed and after a failure */
+  available_version: string | null;
+  /** Download progress, when the package size is known */
+  progress_percent: number | null;
+  /** The user chose "Later" for `available_version` */
+  dismissed: boolean;
+  error: string | null;
 }
 
 export type ClaudeHookInstallState = "not_installed" | "installed" | "outdated";

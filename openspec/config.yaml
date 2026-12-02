@@ -5,14 +5,15 @@ context: |
   Better Rich Presence for Discord: a desktop app that detects running applications
   and publishes Discord Rich Presence for them.
   Tech stack:
-    - Backend: Tauri 2 + Rust in `src-tauri/` (services, commands, models; tests via `cargo test`).
+    - Backend: Tauri 2 + Rust in `src-tauri/`, migrating to Clean Architecture (`domain`, `application`, `infrastructure`, `interface`; older code still in `services`, `commands`, `models`; tests via `cargo test`). Layer rules are in `.agents/AGENTS.md`.
     - Frontend: React 19 + React Compiler + TypeScript + Vite 8 + Tailwind CSS 4 in `src/` (build via `npm run build`; compiler bailouts via `npm run compiler:check`).
     - App catalog: `apps.json` (one entry per supported app; icons via `icon_url`).
     - Assets: `public/assets/icons/`, regenerated with `npm run assets:generate`.
   Conventions:
     - All artifacts, code comments, commit messages, and docs are written in English.
     - Agent rules live in `.agents/AGENTS.md`; reference docs live in `docs/`
-      (DESIGN.md, SettingRichPresence.md, Icons.md).
+      (DESIGN.md, SettingRichPresence.md, Icons.md); the contributor guide is `CONTRIBUTING.md`.
+    - `README.md` is the only README. Current capability specs live in `openspec/specs/`.
 
 # Per-artifact rules.
 rules:

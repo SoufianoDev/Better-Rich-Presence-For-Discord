@@ -2,8 +2,10 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { Copy, Minus, Square, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { getBandState, StatusBand } from "./components/StatusBand";
+import { UpdateBanner } from "./components/UpdateBanner";
 import { usePresence } from "./hooks/usePresence";
 import { useSettings } from "./hooks/useSettings";
+import { useUpdate } from "./hooks/useUpdate";
 import { useWindowMaximized } from "./hooks/useWindowMaximized";
 import { Apps } from "./pages/Apps";
 import { Dashboard } from "./pages/Dashboard";
@@ -28,6 +30,7 @@ const windowButton =
 function App() {
   const { settings, updateSettings } = useSettings();
   const { presenceState, connectionInfo } = usePresence();
+  const update = useUpdate();
   const isMaximized = useWindowMaximized();
   const [view, setViewState] = useState<View>("now");
   const tabRefs = useRef<(HTMLButtonElement | null)[]>([]);
@@ -146,6 +149,13 @@ function App() {
         onSharingChange={handleSharingChange}
       />
 
+      {/* ── Update banner: only while a newer version is on offer ── */}
+      <UpdateBanner
+        status={update.status}
+        onInstall={update.install}
+        onDismiss={update.dismiss}
+      />
+
       <div className="flex-1 min-h-0 flex flex-col dot-grid">
         {/* ── View tabs ── */}
         <div className={`${COLUMN} shrink-0 pt-4 pb-3`}>
@@ -203,7 +213,11 @@ function App() {
               aria-labelledby="tab-settings"
               hidden={view !== "settings"}
             >
-              <Settings settings={settings} onSave={updateSettings} />
+              <Settings
+                settings={settings}
+                onSave={updateSettings}
+                update={update}
+              />
             </section>
           </div>
         </main>

@@ -124,7 +124,7 @@ export function Apps({ priorityMode, onPriorityModeChange }: AppsProps) {
         <p className="text-[12px] leading-snug text-muted-ink">
           {priorityMode
             ? "The highest running app in this list is shown, and Claude Code shows only over apps below it."
-            : "Discord shows the app in focus. Claude Code shows over apps below it in this list."}
+            : "Discord shows the app in focus. Claude Code shows while the Claude app or a terminal is in focus."}
         </p>
       </div>
 

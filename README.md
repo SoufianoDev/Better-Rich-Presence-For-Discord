@@ -34,11 +34,21 @@
   <p>
     <a href="https://github.com/Joao-Camilo-Mallmann/Better-Rich-Presence-For-Discord/releases/latest">Download</a>
     ·
+    <a href="https://better-discord-rich-presence.netlify.app/">Website</a>
+    ·
+    <a href="https://youtu.be/QW971RMKnO0">Trailer</a>
+    ·
     <a href="#features">Features</a>
+    ·
+    <a href="#install">Install</a>
     ·
     <a href="#claude-code-integration">Claude Code</a>
     ·
     <a href="#linux-support">Linux Support</a>
+    ·
+    <a href="#guides">Guides</a>
+    ·
+    <a href="#faq">FAQ</a>
     ·
     <a href="#build-from-source">Build from Source</a>
     ·
@@ -47,7 +57,9 @@
 
   <br />
 
-  <img src="public/img/site.webp" alt="Better Rich Presence Preview" width="760" />
+  <a href="https://better-discord-rich-presence.netlify.app/">
+    <img src="public/img/site.webp" alt="Better Rich Presence landing page: the easiest custom Discord Rich Presence, built with Rust and Tauri" width="760" />
+  </a>
 
   <br />
   <br />
@@ -68,22 +80,69 @@
     <img src="public/assets/icons/adobephotoshop.png" alt="Adobe Photoshop" width="28" height="28" />&nbsp;&nbsp;
     <img src="public/assets/icons/youtube.png" alt="YouTube" width="28" height="28" />
     <br />
-    <sub>280+ pre-configured apps · 300 full-color icons</sub>
+    <sub>280+ pre-configured apps · 390+ full-color icons</sub>
   </p>
+
+  <a href="https://youtu.be/QW971RMKnO0">
+    <img src="public/img/trailer.jpg" alt="Watch the Better Rich Presence trailer on YouTube: Discord's default status before, the Better Rich Presence card after" width="560" />
+  </a>
+  <br />
+  <sub><a href="https://youtu.be/QW971RMKnO0">▶ Watch the official trailer (55 seconds)</a></sub>
 </div>
 
 ---
+
+**Better Rich Presence** (Better RPC) is a free, open-source Discord Rich Presence app for Windows and Linux. It detects the app you are using and shows it on your Discord profile automatically. 280+ apps work out of the box, code editors such as VS Code, Cursor, JetBrains IDEs, Neovim, and Zed get a programming-language icon, and Claude Code sessions show up live. It needs no Discord Developer Portal application, no tokens, and no account, and its Rust and Tauri 2 core typically uses under 20 MB of RAM.
 
 ## Features
 
 | Feature | Description |
 | --- | --- |
-| **280+ Pre-Configured Apps & 300 Icons** | Out-of-the-box catalog (`apps.json`) with full-color brand icons sourced from theSVG ([`docs/Icons.md`](docs/Icons.md)). |
+| **280+ Pre-Configured Apps & 390+ Icons** | Out-of-the-box catalog (`apps.json`) with full-color brand icons sourced from theSVG ([`docs/Icons.md`](docs/Icons.md)). |
 | **Claude Code Integration** | Live coding status via local HTTP lifecycle hooks with one-click setup in Settings. |
 | **Windows & Linux Support** | Native Win32 detection on Windows; X11, GNOME Wayland, Hyprland, Sway, and process-scan fallback on Linux. |
 | **Dynamic & Priority List Modes** | Follow the app in focus as you switch windows, or keep your highest-ranked app shown in Discord. Pick the mode at the top of the Apps tab; a tooltip explains each one. |
 | **Anti-Flicker & Idle Detection** | Smooth debounced transitions and automatic idle status when you step away. |
+| **In-App Updates** | Tells you when a new version is out and installs it, signature-checked, when you ask. Can be turned off in Settings. |
 | **Lightweight Native Core** | Built with Rust, Tauri 2, React 19, and the React Compiler for minimal CPU and memory overhead. |
+
+---
+
+## Screenshots
+
+What your friends see on your Discord profile:
+
+| VS Code with a language icon | Live Claude Code session |
+| --- | --- |
+| <img src="public/img/app/card-vscode.webp" alt="Discord Rich Presence card showing VS Code with a Rust language icon and elapsed time" width="400" /> | <img src="public/img/app/card-claude.webp" alt="Discord Rich Presence card showing a live Claude Code session with the project name and current action" width="400" /> |
+
+The app itself:
+
+| Now | Apps | Settings |
+| --- | --- | --- |
+| <img src="public/img/app/now.webp" alt="Better Rich Presence Now tab previewing the Discord status card and the active Claude Code chat" width="250" /> | <img src="public/img/app/apps.webp" alt="Better Rich Presence Apps tab with the Dynamic and Priority List modes and a ranked list of apps" width="250" /> | <img src="public/img/app/settings.webp" alt="Better Rich Presence Settings tab with start on login and the one-click Claude Code hooks connection" width="250" /> |
+
+---
+
+## Install
+
+1. **Download** the [latest release](https://github.com/Joao-Camilo-Mallmann/Better-Rich-Presence-For-Discord/releases/latest).
+   - **Windows:** get the `.exe` file and run it.
+   - **Linux:** use a `.deb`, `.rpm`, or `.AppImage` package when the release includes one. Otherwise [build from source](#build-from-source).
+2. **Keep the Discord desktop app running.** Better Rich Presence talks to it locally over Discord IPC.
+3. **Open any supported app.** It appears on your Discord profile within moments. The **Now** tab previews exactly what your friends see.
+
+To show an app that is not in the catalog, add its executable in the **Apps** tab. No Discord Developer Portal setup is needed.
+
+---
+
+## <img src="public/assets/icons/visualstudiocode.png" alt="VS Code" width="22" height="22" align="absmiddle" /> Supported Editors and Language Icons
+
+For code editors, Better Rich Presence reads the open filename from the window title and shows the matching programming-language icon on your Discord status.
+
+- **Editors and IDEs:** VS Code, Cursor, JetBrains IDEs (IntelliJ IDEA, PyCharm, WebStorm, CLion), Neovim, Zed, and Sublime Text.
+- **Languages:** 90+ languages, plus special files such as `Cargo.toml` and `Dockerfile`.
+- **No extension to install:** detection happens in the desktop app, so the editor needs no plugin.
 
 ---
 
@@ -107,6 +166,56 @@ Better Rich Presence integrates directly with Claude Code using native HTTP life
 | **Fallback** | Automatic process-scan mode matching enabled rules by priority when no focused-window backend is available. |
 
 Linux builds also include a system tray menu to reopen or quit the app and XDG login autostart support (`--minimized`).
+
+---
+
+## Guides
+
+Step-by-step guides on the [Better Rich Presence website](https://better-discord-rich-presence.netlify.app/guides/):
+
+- [What Is Discord Rich Presence? How to Get It (Free)](https://better-discord-rich-presence.netlify.app/guides/what-is-discord-rich-presence/)
+- [VS Code Discord Rich Presence with Language Icons](https://better-discord-rich-presence.netlify.app/guides/vscode-discord-rich-presence/)
+- [Claude Code Discord Status: Show Your Live Session](https://better-discord-rich-presence.netlify.app/guides/claude-code-discord-status/)
+- [Discord Rich Presence on Linux: X11, Wayland, Sway](https://better-discord-rich-presence.netlify.app/guides/discord-rich-presence-linux/)
+- [Custom RPC for Discord: Rich Presence for Any App](https://better-discord-rich-presence.netlify.app/guides/custom-discord-rich-presence-any-app/)
+- [JetBrains, Neovim, Zed, and Sublime Discord Presence](https://better-discord-rich-presence.netlify.app/guides/jetbrains-neovim-discord-presence/)
+- [Lightweight Discord Rich Presence: Under 20 MB RAM](https://better-discord-rich-presence.netlify.app/guides/lightweight-discord-rich-presence/)
+
+---
+
+## FAQ
+
+### What is Better Rich Presence?
+
+A free, MIT-licensed desktop app that sets your Discord Rich Presence automatically. It watches the active window, matches it against a catalog of 280+ apps, and shows the app name, icon, and elapsed time on your Discord profile.
+
+### Do I need a Discord Developer Portal application or a token?
+
+No. Better Rich Presence connects to your local Discord desktop client over Discord IPC. There is no Developer Portal setup, no token, and no account.
+
+### Does it work on both Windows and Linux?
+
+Yes. Windows uses native Win32 window and idle APIs. Linux supports X11, GNOME Wayland, Hyprland, and Sway, with a process-scan fallback, a system tray menu, and XDG login autostart. See [Linux Support](#linux-support).
+
+### How does it show VS Code and the language I am coding in?
+
+It parses the open filename from the editor's window title and shows the matching language icon. This works for VS Code, Cursor, JetBrains IDEs, Neovim, Zed, and Sublime Text, with no editor extension. See [Supported Editors and Language Icons](#supported-editors-and-language-icons).
+
+### Is the Claude Code integration private?
+
+Yes. The hooks post only to `127.0.0.1:47892` on your own machine. Discord shows the current action, the filename, the project folder name, and (optionally) the chat title. Full paths, shell arguments, and prompt text are never shown. See [Claude Code Integration](#claude-code-integration).
+
+### How do updates work?
+
+The app reads the latest GitHub release shortly after it starts and once a day. The request carries no user data, and you can turn it off in **Settings → Updates**. When a newer version exists, it shows **Update now**; nothing is installed until you choose it, and only packages signed by the project are accepted. Version 1.0.0 has no update check, so install a newer version by hand once. See [docs/Releasing.md](docs/Releasing.md).
+
+### How much RAM and CPU does it use?
+
+The background core is written in Rust with Tauri 2 instead of Electron. It typically runs under 20 MB of RAM and under 0.2% CPU when idle.
+
+### Can I add an app that is not in the catalog?
+
+Yes. Add any executable in the **Apps** tab for yourself, or open a pull request with one entry in [`apps.json`](apps.json) so everyone gets it. See [CONTRIBUTING.md](CONTRIBUTING.md#add-an-app-to-appsjson).
 
 ---
 
@@ -162,11 +271,19 @@ Start with [CONTRIBUTING.md](CONTRIBUTING.md) for the build steps, the checklist
 - [docs/DESIGN.md](docs/DESIGN.md) — Visual design system tokens and Neo-Brutalist Arcade UI guidelines.
 - [docs/Icons.md](docs/Icons.md) — Single-source icon architecture and `thesvg` generation pipeline.
 - [docs/SettingRichPresence.md](docs/SettingRichPresence.md) — Discord Rich Presence setup and configuration reference.
+- [docs/Releasing.md](docs/Releasing.md) — Signing key, release workflow, and how in-app updates work.
 - [CONTRIBUTING.md](CONTRIBUTING.md) — How to build, add an app or icon, and use the OpenSpec workflow.
 - [LICENSE](LICENSE) — MIT License.
 
 ---
 
 <div align="center">
-  <sub>Built with Rust, Tauri, and React.</sub>
+  <sub>
+    Built with Rust, Tauri, and React.
+    <a href="https://better-discord-rich-presence.netlify.app/">Website</a>
+    ·
+    <a href="https://better-discord-rich-presence.netlify.app/guides/">Guides</a>
+    ·
+    <a href="https://github.com/Joao-Camilo-Mallmann/Better-Rich-Presence-For-Discord/releases/latest">Download</a>
+  </sub>
 </div>

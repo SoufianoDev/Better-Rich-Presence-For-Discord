@@ -2,9 +2,7 @@
 
 ## Purpose
 Defines how the main window is organized so a user can tell at a glance whether Discord shows their activity, manage which apps are shown and how, and change the app's behavior.
-
 ## Requirements
-
 ### Requirement: Single-row title bar
 The main window SHALL show a title bar on one row at every window width from the minimum width up. It shows the app logo, the name "Better RPC", and the minimize, maximize/restore and close buttons. The title bar is a drag region for moving the window.
 
@@ -72,14 +70,14 @@ The window SHALL organize its content into three views, "Now", "Apps" and "Setti
 - **THEN** focus and selection move to the previous or next tab
 
 ### Requirement: Now view
-The Now view SHALL show a preview of the Discord profile card with the current activity, labelled "What friends see". When Max priority mode shows an app other than the one in focus, it SHALL also show which app is shown and which app is in focus. When one or more Claude Code sessions are active, the Now view SHALL display a live Claude Code chats list showing each chat's title, project, git branch, model, and current activity, allowing the user to pin a chat or return to auto-follow.
+The Now view SHALL show a preview of the Discord profile card with the current activity, labelled "What friends see". When Priority list mode shows an app other than the one in focus, it SHALL also show which app is shown and which app is in focus. When one or more Claude Code sessions are active, the Now view SHALL display a live Claude Code chats list showing each chat's title, project, git branch, model, and current activity, allowing the user to pin a chat or return to auto-follow.
 
 #### Scenario: Activity detected
 - **WHEN** an app with a rule is detected
 - **THEN** the preview shows the app's icon, name, both presence lines and the elapsed time
 
 #### Scenario: Priority override
-- **WHEN** Max priority mode shows Visual Studio Code while Firefox is in focus
+- **WHEN** Priority list mode shows Visual Studio Code while Firefox is in focus
 - **THEN** the Now view names Visual Studio Code as shown and Firefox as in focus
 
 #### Scenario: Active Claude Code chats shown in Now view
@@ -130,14 +128,14 @@ The app picker SHALL list running apps that can be added, mark apps that are alr
 - **THEN** the picker closes without adding an app
 
 ### Requirement: Settings view
-The Settings view SHALL group settings under Startup, Priority, When you're away, Timing and Activity detection, with a plain-language label and help text for each setting. Idle time and idle message are shown only while idle detection is on.
+The Settings view SHALL group settings under Startup, Claude Code, When you're away, Timing and Activity detection, with a plain-language label and help text for each setting. Idle time and idle message are shown only while idle detection is on. The presence mode is not set here.
 
 #### Scenario: Idle detection off
 - **WHEN** idle detection is off
 - **THEN** the idle time and idle message fields are hidden
 
 ### Requirement: Saving settings
-The Settings view SHALL keep a "Save changes" button visible at the bottom. The button is enabled only when a setting differs from the saved value, and saving SHALL NOT change the Share switch.
+The Settings view SHALL keep a "Save changes" button visible at the bottom. The button is enabled only when a setting differs from the saved value, and saving SHALL NOT change the Share switch or the presence mode.
 
 #### Scenario: Nothing changed
 - **WHEN** the user opens Settings without changing anything
@@ -146,6 +144,10 @@ The Settings view SHALL keep a "Save changes" button visible at the bottom. The 
 #### Scenario: Save after a change
 - **WHEN** the user changes the idle time and selects "Save changes"
 - **THEN** the settings are saved, the Share state is left as it is, and the button is disabled again
+
+#### Scenario: Presence mode changed while Settings has unsaved edits
+- **WHEN** the user edits the idle time, switches the presence mode in the Apps view, then selects "Save changes"
+- **THEN** the idle time is saved and the presence mode chosen in the Apps view is kept
 
 ### Requirement: Keyboard-operable switches
 Every on/off control in the window SHALL be a switch that can be focused with the keyboard, toggled with Space or Enter, and announces its on/off state to assistive technology.
@@ -160,3 +162,39 @@ When the window is wider than the content needs, the views SHALL keep a centered
 #### Scenario: Maximized on a wide screen
 - **WHEN** the window is maximized on a 1920 px wide screen
 - **THEN** the views are centered and no wider than their maximum column width
+
+### Requirement: Presence mode selector
+The Apps view SHALL offer a "Presence mode" selector above the app list with exactly two options, "Dynamic" and "Priority list", of which one is always selected. Dynamic means Discord shows the app in focus and follows the user when they switch windows. Priority list means Discord shows the highest running app in the Apps list even when another app is in focus. Each option SHALL have a tooltip, shown on pointer hover and on keyboard focus, with one plain-language sentence explaining what the mode does. Selecting an option SHALL save it immediately.
+
+#### Scenario: Dynamic mode follows focus
+- **WHEN** Dynamic is selected, Visual Studio Code and Firefox both have enabled rules, and the user switches from Visual Studio Code to Firefox
+- **THEN** the presence changes to Firefox
+
+#### Scenario: Priority list mode keeps the highest app
+- **WHEN** Priority list is selected, Visual Studio Code is ranked above Firefox and both are running, and the user focuses Firefox
+- **THEN** the presence keeps showing Visual Studio Code
+
+#### Scenario: Selection is saved immediately
+- **WHEN** the user selects Dynamic while Priority list was selected
+- **THEN** the setting is saved without any further action and Dynamic is still selected after the app restarts
+
+#### Scenario: Existing installation
+- **WHEN** a user who had Max priority mode on opens the Apps view after updating
+- **THEN** Priority list is selected
+
+#### Scenario: Tooltip explains an option
+- **WHEN** the pointer rests on the "Priority list" option, or the option has keyboard focus
+- **THEN** a tooltip explains that Discord keeps showing the highest running app in the list even while another app is in use
+
+#### Scenario: Keyboard operation
+- **WHEN** the selector has focus and the user presses the Left or Right arrow key
+- **THEN** the other option becomes selected and focused
+
+### Requirement: Native OS window title stays Better Rich Presence
+The native OS window title (`document.title`) SHALL remain `"Better Rich Presence"` regardless of which third-party application is currently detected on Discord, while the custom in-app title bar continues to display `"Better RPC"`.
+
+#### Scenario: Detected app changes
+- **WHEN** the detected app changes to Visual Studio Code or Firefox
+- **THEN** the native OS window title remains `"Better Rich Presence"`
+- **AND** the custom in-app header continues to display `"Better RPC"`
+

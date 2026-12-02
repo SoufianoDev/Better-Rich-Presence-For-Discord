@@ -90,7 +90,7 @@
       },
       "description": "Free, MIT open-source Discord Rich Presence desktop app built with Rust and Tauri 2 for Windows and Linux. Automatically detects 280+ apps, displays VS Code and editor programming language icons, and streams live Claude Code status via local HTTP hooks in under 20 MB of RAM.",
       "featureList": [
-        "Automatic detection for 280+ pre-configured apps and 300 full-color icons",
+        "Automatic detection for 280+ pre-configured apps and 390+ full-color icons",
         "Programming language icons for VS Code, JetBrains IDEs, Neovim, Cursor, and Zed",
         "Live Claude Code status via local HTTP hooks on 127.0.0.1:47892",
         "Dynamic focus tracking and Priority List modes",
@@ -2077,9 +2077,9 @@
                 class="trailer-poster"
               />
               <div class="trailer-scrim">
-                <span class="trailer-coming-badge">Trailer coming soon</span>
+                <span class="trailer-coming-badge">Official trailer</span>
                 <p class="trailer-coming-text">
-                  The video walkthrough is wrapping up. Download the latest release now or browse the source code on GitHub.
+                  <a href="https://youtu.be/QW971RMKnO0" target="_blank" rel="noopener noreferrer">Watch the trailer on YouTube</a> to see the default Discord status turn into a full Rich Presence card.
                 </p>
               </div>
             </div>
@@ -2187,12 +2187,12 @@
             </div>
             <div>
               <span class="shot-card__tag shot-card__tag--blurple">280+ apps</span>
-              <h3 class="shot-card__title">Built-in catalog &amp; 300 icons</h3>
+              <h3 class="shot-card__title">Built-in catalog &amp; 390+ icons</h3>
               <p class="shot-card__desc">
                 Out-of-the-box detection for code editors, terminals, Docker, databases, browsers, Figma, Blender, Obsidian, and media tools.
               </p>
               <ul class="shot-card__list">
-                <li>300 crisp 512×512 full-color icons generated from theSVG</li>
+                <li>390+ crisp 512×512 full-color icons generated from theSVG</li>
                 <li>Instant search across your enabled and available rules</li>
                 <li>Customize details and state text per application</li>
               </ul>
@@ -2613,7 +2613,7 @@
 
   <script>
     // Set your YouTube video ID here (e.g. "dQw4w9WgXcQ") to enable the click-to-load trailer and VideoObject JSON-LD.
-    const VIDEO_ID = "";
+    const VIDEO_ID = "QW971RMKnO0";
 
     // Footer year
     const yearEl = document.getElementById("year");
@@ -2650,9 +2650,10 @@
       videoSchema.textContent = JSON.stringify({
         "@context": "https://schema.org",
         "@type": "VideoObject",
-        "name": "Better Rich Presence for Discord — Official Trailer",
+        "name": "Better Rich Presence for Discord | Official Trailer (v1.1.0, Free & Open Source)",
         "description": "See Better Rich Presence automatically show VS Code with language icons, live Claude Code sessions, and 280+ desktop apps on Discord using under 20 MB of RAM.",
-        "thumbnailUrl": ["https://better-discord-rich-presence.netlify.app/img/og.jpg"],
+        "thumbnailUrl": ["https://better-discord-rich-presence.netlify.app/img/trailer.jpg"],
+        "uploadDate": "2026-12-01",
         "embedUrl": embedUrl,
         "contentUrl": `https://www.youtube.com/watch?v=${safeId}`,
         "publisher": {
@@ -2673,10 +2674,10 @@
       posterWrap.className = "trailer-poster-wrap";
 
       const posterImg = document.createElement("img");
-      posterImg.src = "/img/og.jpg";
-      posterImg.alt = "Better Rich Presence official trailer thumbnail";
-      posterImg.width = 1200;
-      posterImg.height = 630;
+      posterImg.src = "/img/trailer.jpg";
+      posterImg.alt = "Better Rich Presence official trailer thumbnail: Discord's default status before, the Better Rich Presence card after";
+      posterImg.width = 1280;
+      posterImg.height = 720;
       posterImg.loading = "lazy";
       posterImg.decoding = "async";
       posterImg.className = "trailer-poster";

@@ -2,9 +2,7 @@
 
 ## Purpose
 Defines how the app learns which application the user is focused on, which applications are running, and how long the user has been idle on Linux, across X11 and Wayland desktops.
-
 ## Requirements
-
 ### Requirement: Focused window detection on X11
 On an X11 session the system SHALL report the focused window's owning process, title and window class, using the window manager's active-window hints.
 
@@ -65,10 +63,15 @@ On Linux the system SHALL identify a window's application by the lowercase file 
 - **THEN** the engine resolves the application through the `discord` alias
 
 ### Requirement: Self exclusion
-The system SHALL NOT report its own windows as the focused application.
+The system SHALL NOT report its own windows as the focused application. While one of its own windows has focus, the system SHALL keep the previously reported application instead of reporting that no window is focused.
 
 #### Scenario: App window focused
 - **WHEN** the user focuses the Better Rich Presence window on Linux
+- **THEN** the system does not report the Better Rich Presence window
+- **AND** the application reported before stays the reported application
+
+#### Scenario: App window focused before any other application
+- **WHEN** the Better Rich Presence window is the first window focused after startup
 - **THEN** the system reports no focused window
 
 ### Requirement: Process-scan fallback
@@ -88,17 +91,6 @@ The system SHALL retry backend detection periodically while it is using the proc
 #### Scenario: Extension enabled after start
 - **WHEN** the app started in process-scan mode on GNOME Wayland and the user then enables a supported extension
 - **THEN** within one minute the system switches to the extension backend without a restart
-
-### Requirement: Max Priority Mode on Linux
-When Max Priority Mode is enabled on Linux, the system SHALL report the highest-priority running rule application, with its window title when a backend can list windows, and SHALL flag it as prioritized when it is not the focused application.
-
-#### Scenario: Background rule app outranks focused app
-- **WHEN** Max Priority Mode is enabled, rule `code` is running in the background, and the user focuses Firefox
-- **THEN** the engine receives process `code`, a prioritized flag, and `firefox` as the foreground app
-
-#### Scenario: No running rule app
-- **WHEN** Max Priority Mode is enabled and no running process matches an enabled rule
-- **THEN** the system reports the focused window as in normal mode
 
 ### Requirement: Idle time on Linux
 On Linux the system SHALL measure user idle time through the GNOME Mutter idle monitor when available, and through `xprintidle` on X11 otherwise. When neither is available, the user SHALL be treated as never idle.
@@ -132,3 +124,15 @@ On Linux the running-process list offered to the user SHALL contain only the cur
 #### Scenario: User application listed
 - **WHEN** Firefox is running for the current user
 - **THEN** the picker lists `firefox`
+
+### Requirement: Priority list mode on Linux
+When Priority list mode is selected on Linux, the system SHALL report the highest-priority running rule application, with its window title when a backend can list windows, and SHALL flag it as prioritized when it is not the focused application.
+
+#### Scenario: Background rule app outranks focused app
+- **WHEN** Priority list mode is selected, rule `code` is running in the background, and the user focuses Firefox
+- **THEN** the engine receives process `code`, a prioritized flag, and `firefox` as the foreground app
+
+#### Scenario: No running rule app
+- **WHEN** Priority list mode is selected and no running process matches an enabled rule
+- **THEN** the system reports the focused window as in Dynamic mode
+

@@ -1,0 +1,56 @@
+name: App request
+description: Ask for an app to be added to the built-in catalog (apps.json).
+title: "[App]: "
+labels: ["app request"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        You can already show any app yourself by adding its executable in the **Apps** tab.
+        This form is for adding it to the catalog so it works out of the box for everyone.
+
+        Adding an app is one entry in `apps.json`, so a pull request is welcome too. See [Add an app](https://github.com/Joao-Camilo-Mallmann/Better-Rich-Presence-For-Discord/blob/main/CONTRIBUTING.md#add-an-app-to-appsjson).
+  - type: input
+    id: name
+    attributes:
+      label: App name
+      placeholder: Epic Games Launcher
+    validations:
+      required: true
+  - type: input
+    id: executables
+    attributes:
+      label: Executable names
+      description: The process names on Windows and on Linux, if you know both.
+      placeholder: EpicGamesLauncher.exe, epicgameslauncher
+    validations:
+      required: true
+  - type: dropdown
+    id: category
+    attributes:
+      label: Category
+      options:
+        - editor
+        - developer
+        - browser
+        - media
+        - communication
+        - design
+        - productivity
+        - database
+        - security
+        - data
+        - Not sure
+    validations:
+      required: true
+  - type: input
+    id: website
+    attributes:
+      label: App website
+      placeholder: https://example.com
+  - type: input
+    id: icon
+    attributes:
+      label: Icon
+      description: A link to the logo on thesvg.org, if it has one.
+      placeholder: https://thesvg.org/icon/epic-games

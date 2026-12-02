@@ -20,7 +20,7 @@
 - OS-specific code lives only in `infrastructure/`, behind a port, gated with `#[cfg(target_os = "…")]` at module level.
 - Parsers for external output (D-Bus replies, CLI output, Win32 strings) are pure functions next to their adapter, unit-tested with captured samples.
 - Every domain and application rule has unit tests that run with `cargo test` without Tauri, Discord, or a desktop session.
-- Migration status: `domain/` (`presence.rs`, `claude_code.rs`, `editor.rs`, `language.rs`, `startup.rs`, `tray.rs`, `window_focus.rs`), `infrastructure/autostart.rs`, and `interface/tray.rs` exist so far; the rest of the backend still lives in `models/` / `services/` / `commands/`. The full migration plan was archived without being implemented in `openspec/changes/archive/2026-11-12-rust-clean-architecture/`; resuming it needs a new OpenSpec change. Until the migration is done, new code goes into the layer it belongs to and must not add new inward-pointing violations.
+- Migration status: `domain/` (`presence.rs`, `browser.rs`, `claude_code.rs`, `editor.rs`, `language.rs`, `startup.rs`, `tray.rs`, `update.rs`, `window_focus.rs`), `application/update.rs`, `infrastructure/` (`autostart.rs`, `updater.rs`), and `interface/` (`tray.rs`, `update.rs`) exist so far; the rest of the backend still lives in `models/` / `services/` / `commands/`. The full migration plan was archived without being implemented in `openspec/changes/archive/2026-11-12-rust-clean-architecture/`; resuming it needs a new OpenSpec change. Until the migration is done, new code goes into the layer it belongs to and must not add new inward-pointing violations.
 
 ## Frontend (React Compiler)
 
@@ -42,7 +42,7 @@ All planning in this repository goes through OpenSpec (`openspec/`). Tasks live 
 - **Plan mode**: when an agent plan mode is used (e.g. Claude Code), the approved plan's first step is creating the OpenSpec change; from then on `tasks.md` is the source of truth for the work.
 - **Implement → apply**: `/opsx:apply` (skill `openspec-apply-change`); tick `- [x]` in `tasks.md` as each task is completed.
 - **Scope changes**: update the artifacts with `/opsx:update` (skill `openspec-update-change`) before writing more code.
-- **Finish → archive**: `/opsx:archive` (skill `openspec-archive-change`) once all tasks are done, so delta specs merge into `openspec/specs/`.
+- **Finish → archive**: `/opsx:archive` (skill `openspec-archive-change`) once all tasks are done, so delta specs merge into `openspec/specs/`. Archive in the same pull request that ships the change: `openspec/changes/` lists only work in progress, and `openspec list` should be empty on `main` between changes. After archiving, replace the generated `TBD` purpose of any new spec.
 - **Keep this file current**: every `tasks.md` ends with a task to update `.agents/AGENTS.md` when conventions, workflows, or reference docs changed (enforced by the `rules.tasks` in `openspec/config.yaml`).
 - **Exempt**: trivial edits (typos, one-line fixes, comment or wording tweaks) may skip OpenSpec.
 
@@ -53,6 +53,8 @@ Here are the key reference documents for this project:
 - [DESIGN.md](../docs/DESIGN.md): Defines the visual design system tokens (colors, typography, spacing, etc.) using a Neo-Brutalist Arcade theme inspired by Discord's gaming-native palette.
 - [SettingRichPresence.md](../docs/SettingRichPresence.md): **IMPORTANT** Contains instructions and reference documentation on how to set up and update Discord Rich Presence within the application.
 - [Icons.md](../docs/Icons.md): Explains the single-source icon architecture — how `icon_url` in `apps.json` is rendered by the React UI and sent to Discord by the Rust engine — and how icons are generated from theSVG through `scripts/icon-sources.json` (`npm run assets:generate`).
+- [Releasing.md](../docs/Releasing.md): Signing key, release workflow, and in-app updates. The version lives in `package.json`, `src-tauri/tauri.conf.json`, and `src-tauri/Cargo.toml`, must be the same in all three, and must match the release tag (`node scripts/check-release.mjs`). Never commit the private key.
+- [README.md](../README.md): The only README, in English. Do not add language-suffixed copies (`README.en.md`, `README.pt.md`).
 - [CONTRIBUTING.md](../CONTRIBUTING.md): Contributor guide (build, add an app to `apps.json`, add an icon, checks, OpenSpec workflow). Keep it in sync when those workflows change.
 - [LICENSE](../LICENSE): MIT License (copyright João Camilo Mallmann). Contributions are accepted under it; logos in `public/assets/icons/` stay trademarks of their owners.
 - [Guides](../public/guides/): Static SEO/GEO guide pages (`openspec/specs/guides`). New guides copy `public/guides/vscode-discord-rich-presence/index.html` (its top comment documents each section), use only `public/guides/_shared/guide.css`, state only facts from the repo docs, and get registered in `public/sitemap.xml`, `public/llms.txt`, and the hub `public/guides/index.html`.

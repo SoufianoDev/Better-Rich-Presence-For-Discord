@@ -1,3 +1,4 @@
+pub mod application;
 pub mod commands;
 pub mod domain;
 pub mod infrastructure;
@@ -5,7 +6,12 @@ pub mod interface;
 pub mod models;
 pub mod services;
 
+use crate::application::update::UpdateService;
+use crate::domain::update::{next_check_delay, CheckOutcome, STARTUP_CHECK_DELAY};
+use crate::infrastructure::updater::{StoredDismissedVersion, TauriUpdateSource};
+use crate::interface::update::{AppUpdateService, TauriUpdateNotifier};
 use crate::models::types::{AppRule, AppState, EngineEvent, Settings};
+use std::sync::Arc;
 use tauri::Manager;
 use tauri_plugin_store::StoreExt;
 use tokio::sync::mpsc;
@@ -14,6 +20,7 @@ use tokio::sync::mpsc;
 pub fn run() {
     let app = tauri::Builder::default()
         .plugin(tauri_plugin_store::Builder::new().build())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_autostart::init(
             tauri_plugin_autostart::MacosLauncher::LaunchAgent,
             Some(vec!["--minimized"]),
@@ -102,7 +109,19 @@ pub fn run() {
             );
 
             // 9. Spawn Engine Task
-            services::engine::start_engine(rx, app_state);
+            services::engine::start_engine(rx, app_state.clone());
+
+            // 10. Update service and its automatic checks
+            let updates: AppUpdateService = Arc::new(UpdateService::new(
+                app.package_info().version.to_string(),
+                TauriUpdateSource::new(app.handle().clone()),
+                TauriUpdateNotifier(app.handle().clone()),
+                StoredDismissedVersion(app.handle().clone()),
+            ));
+            app.manage(updates.clone());
+            if !tauri::is_dev() {
+                tauri::async_runtime::spawn(run_update_checks(updates, app_state));
+            }
 
             Ok(())
         })
@@ -125,6 +144,10 @@ pub fn run() {
             commands::connect_claude_code,
             commands::disconnect_claude_code,
             commands::select_claude_code_session,
+            interface::update::get_update_status,
+            interface::update::check_for_updates,
+            interface::update::install_update,
+            interface::update::dismiss_update,
         ])
         .on_window_event(|window, event| match event {
             tauri::WindowEvent::CloseRequested { api, .. } => {
@@ -147,4 +170,18 @@ pub fn run() {
         }
         _ => {}
     });
+}
+
+/// Checks for updates for as long as the app runs, while the setting is on.
+async fn run_update_checks(updates: AppUpdateService, app_state: AppState) {
+    let mut delay = STARTUP_CHECK_DELAY;
+    loop {
+        tokio::time::sleep(delay).await;
+        let outcome = if app_state.get_settings().await.update_check_enabled {
+            updates.check_automatically().await
+        } else {
+            CheckOutcome::Skipped
+        };
+        delay = next_check_delay(outcome);
+    }
 }

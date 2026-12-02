@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Questions and ideas
+    url: https://github.com/Joao-Camilo-Mallmann/Better-Rich-Presence-For-Discord/discussions
+    about: Ask a question or share an idea in Discussions.
+  - name: Guides
+    url: https://better-discord-rich-presence.netlify.app/guides/
+    about: Step-by-step guides for VS Code, Claude Code, Linux, and custom apps.

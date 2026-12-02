@@ -1,11 +1,12 @@
 //! System tray icon, menu, and live status synchronization.
 
 use crate::domain::tray::{format_tray_snapshot, TraySnapshot};
+use crate::interface::update::AppUpdateService;
 use crate::models::types::{AppState, EngineEvent};
 use std::sync::Mutex;
 use tauri::{
     menu::{
-        CheckMenuItem, CheckMenuItemBuilder, MenuBuilder, MenuItem, MenuItemBuilder,
+        CheckMenuItem, CheckMenuItemBuilder, Menu, MenuBuilder, MenuItem, MenuItemBuilder,
         PredefinedMenuItem,
     },
     tray::{MouseButton, MouseButtonState, TrayIcon, TrayIconBuilder, TrayIconEvent},
@@ -16,9 +17,13 @@ use tokio::sync::mpsc::Sender;
 /// Managed handle to the system tray icon and its mutable menu items.
 pub struct TrayController {
     tray: TrayIcon<tauri::Wry>,
+    menu: Menu<tauri::Wry>,
     status_item: MenuItem<tauri::Wry>,
     share_item: CheckMenuItem<tauri::Wry>,
+    /// Only in the menu while an update is available.
+    update_item: MenuItem<tauri::Wry>,
     last_snapshot: Mutex<Option<TraySnapshot>>,
+    last_update_label: Mutex<Option<String>>,
 }
 
 impl TrayController {
@@ -34,6 +39,30 @@ impl TrayController {
         let _ = self.share_item.set_checked(snapshot.sharing_checked);
         let _ = self.tray.set_tooltip(Some(&snapshot.tooltip));
         *last = Some(snapshot.clone());
+    }
+
+    /// Shows the update item with `label`, or removes it when there is none.
+    pub fn show_update(&self, label: Option<String>) {
+        let mut last = self
+            .last_update_label
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        if *last == label {
+            return;
+        }
+        match &label {
+            Some(text) => {
+                let _ = self.update_item.set_text(text);
+                if last.is_none() {
+                    // Right below the status row.
+                    let _ = self.menu.insert(&self.update_item, 1);
+                }
+            }
+            None => {
+                let _ = self.menu.remove(&self.update_item);
+            }
+        }
+        *last = label;
     }
 }
 
@@ -58,6 +87,7 @@ pub fn setup_tray(app: &tauri::App, sharing_enabled: bool) -> tauri::Result<()> 
         .checked(initial.sharing_checked)
         .build(app)?;
     let show_item = MenuItemBuilder::with_id("show", "Open Better Rich Presence").build(app)?;
+    let update_item = MenuItemBuilder::with_id("update", "Update available").build(app)?;
     let sep_bottom = PredefinedMenuItem::separator(app)?;
     let quit_item = MenuItemBuilder::with_id("quit", "Quit").build(app)?;
 
@@ -92,6 +122,12 @@ pub fn setup_tray(app: &tauri::App, sharing_enabled: bool) -> tauri::Result<()> 
             "show" => {
                 restore_main_window(app);
             }
+            "update" => {
+                restore_main_window(app);
+                if let Some(updates) = app.try_state::<AppUpdateService>() {
+                    updates.reveal();
+                }
+            }
             "toggle_share" => {
                 let app_handle = app.clone();
                 tauri::async_runtime::spawn(async move {
@@ -123,9 +159,12 @@ pub fn setup_tray(app: &tauri::App, sharing_enabled: bool) -> tauri::Result<()> 
 
     app.manage(TrayController {
         tray,
+        menu,
         status_item,
         share_item,
+        update_item,
         last_snapshot: Mutex::new(Some(initial)),
+        last_update_label: Mutex::new(None),
     });
 
     Ok(())

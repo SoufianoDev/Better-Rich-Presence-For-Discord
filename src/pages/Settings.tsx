@@ -2,8 +2,9 @@ import { useEffect, useState } from "react";
 import { ClaudeCodeSection } from "../components/ClaudeCodeSection";
 import { DetectionDetails, DetectionHint } from "../components/DetectionStatus";
 import { Toggle } from "../components/Toggle";
+import { describeUpdate, isInstalling } from "../components/UpdateBanner";
 import { usePlatformStatus } from "../hooks/usePlatformStatus";
-import { Settings as SettingsType } from "../types";
+import { Settings as SettingsType, UpdateStatus } from "../types";
 
 /**
  * Settings edited on this view. `global_enabled` (Share switch) and `priority_mode_enabled`
@@ -19,6 +20,7 @@ const EDITABLE_KEYS: (keyof SettingsType)[] = [
   "idle_message",
   "debounce_seconds",
   "settle_delay_seconds",
+  "update_check_enabled",
 ];
 
 const NumberInput = ({
@@ -95,13 +97,46 @@ const SettingRow = ({
   </div>
 );
 
+/** The running version, where the update stands, and the one action that applies. */
+const UpdateRow = ({
+  status,
+  check,
+  install,
+}: {
+  status: UpdateStatus;
+  check: () => void;
+  install: () => void;
+}) => {
+  const canInstall = status.available_version !== null;
+  return (
+    <SettingRow
+      label={`Version ${status.current_version}`}
+      description={describeUpdate(status)}
+    >
+      <button
+        className="shrink-0 px-2.5 py-1 neo-border-2 neo-press bg-primary text-white text-[12px] font-extrabold font-display uppercase disabled:opacity-50 disabled:cursor-not-allowed"
+        style={{ borderRadius: "4px" }}
+        onClick={canInstall ? install : check}
+        disabled={status.phase === "checking" || isInstalling(status)}
+      >
+        {canInstall ? "Update now" : "Check now"}
+      </button>
+    </SettingRow>
+  );
+};
+
 interface SettingsProps {
   settings: SettingsType | null;
   onSave: (settings: SettingsType) => Promise<void>;
+  update: {
+    status: UpdateStatus | null;
+    check: () => void;
+    install: () => void;
+  };
 }
 
 /** The "Settings" view: grouped behavior settings with one explicit save. */
-export function Settings({ settings, onSave }: SettingsProps) {
+export function Settings({ settings, onSave, update }: SettingsProps) {
   const [draft, setDraft] = useState<SettingsType | null>(settings);
   const [isSaving, setIsSaving] = useState(false);
   const [justSaved, setJustSaved] = useState(false);
@@ -165,7 +200,7 @@ export function Settings({ settings, onSave }: SettingsProps) {
         <ClaudeCodeSection />
         <SettingRow
           label="Show active sessions"
-          description="Show your live Claude Code session on Discord even when another window is in focus."
+          description="Show your live Claude Code session on Discord. In Dynamic mode it shows while the Claude app or a terminal is in focus."
         >
           <Toggle
             label="Show active sessions"
@@ -268,6 +303,26 @@ export function Settings({ settings, onSave }: SettingsProps) {
             min={1}
             max={10}
             unit="sec"
+          />
+        </SettingRow>
+      </Group>
+
+      <Group title="Updates">
+        {update.status && (
+          <UpdateRow
+            status={update.status}
+            check={update.check}
+            install={update.install}
+          />
+        )}
+        <SettingRow
+          label="Check for updates"
+          description="Look for a new version on GitHub when the app starts and once a day."
+        >
+          <Toggle
+            label="Check for updates"
+            checked={draft.update_check_enabled}
+            onChange={(v) => set("update_check_enabled", v)}
           />
         </SettingRow>
       </Group>

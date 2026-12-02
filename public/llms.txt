@@ -7,7 +7,7 @@
 - **License:** MIT License (100% free and open source, no telemetry, no accounts)
 - **Platforms:** Windows (NSIS installer, native Win32 APIs) and Linux (`.deb`, `.rpm`, `.AppImage`; X11, GNOME Wayland, Hyprland, Sway, and process-scan fallback)
 - **Architecture & Footprint:** Rust + Tauri 2 core with a React 19 UI; typically under 20 MB RAM, under 0.2% idle CPU, ~4 MB binary, under 1s startup
-- **Built-in App Catalog:** 280+ pre-configured applications (`apps.json`) and 300 full-color 512×512 icons generated from theSVG
+- **Built-in App Catalog:** 280+ pre-configured applications (`apps.json`) and 390+ full-color 512×512 icons generated from theSVG
 - **Developer Features:** Automatic programming language icon badges (90+ languages and special files such as `Cargo.toml` and `Dockerfile`) for VS Code, Cursor, JetBrains IDEs (IntelliJ IDEA, PyCharm, WebStorm, CLion), Neovim, Zed, and Sublime Text
 - **Claude Code Integration:** One-click setup in Settings registers local HTTP lifecycle hooks in `~/.claude/settings.json` listening strictly on `127.0.0.1:47892`; displays only active action, project folder name, and optional chat title—never full paths, shell arguments, or prompt contents
 - **Presence Modes:** Dynamic mode (tracks the focused window) and Priority List mode (keeps your highest-ranked running app shown), plus anti-flicker debounce, idle detection, and custom app rules

@@ -1,0 +1,68 @@
+name: Bug report
+description: Something is not working, or your Discord status shows the wrong thing.
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting. Please check the [open issues](https://github.com/Joao-Camilo-Mallmann/Better-Rich-Presence-For-Discord/issues) first so we do not track the same bug twice.
+  - type: input
+    id: version
+    attributes:
+      label: App version
+      description: The release you installed, or the commit if you built from source.
+      placeholder: v1.0.0
+    validations:
+      required: true
+  - type: dropdown
+    id: os
+    attributes:
+      label: Operating system
+      options:
+        - Windows 11
+        - Windows 10
+        - Linux
+    validations:
+      required: true
+  - type: input
+    id: linux-environment
+    attributes:
+      label: Linux desktop environment
+      description: Linux only. Distribution, session type, and desktop or compositor.
+      placeholder: Fedora 43, Wayland, GNOME 49
+  - type: input
+    id: app
+    attributes:
+      label: Affected app
+      description: The app that was detected wrongly or not at all, if the bug is about one app.
+      placeholder: VS Code (code.exe)
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open Better Rich Presence
+        2. Open ...
+        3. Look at the Now tab
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual behavior
+      description: What happened instead. Screenshots of the Now tab or of your Discord profile help.
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      description: Paste any relevant log output. Remove anything private, such as file paths or usernames.
+      render: text
