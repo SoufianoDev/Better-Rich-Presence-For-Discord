@@ -16,18 +16,30 @@ The app updates itself with the [Tauri updater](https://v2.tauri.app/plugin/upda
 
 ## Publish a version
 
-1. Set the same version in `package.json`, `src-tauri/tauri.conf.json`, and `src-tauri/Cargo.toml`, then run `cargo check` in `src-tauri/` so `Cargo.lock` follows. The version must be greater than the last release.
-2. Check it:
+Every release has a section in [CHANGELOG.md](../CHANGELOG.md) that covers every feature and fix since the last tag, and its own banner in `docs/banners/`. Agents follow the `release-tauri-app` skill (`.claude/skills/release-tauri-app/SKILL.md`), which runs these steps end to end.
+
+1. Add a `## <version>` section at the top of `CHANGELOG.md`.
+2. Design a new banner as `docs/banners/v<version>.html` (1280x640, following [DESIGN.md](DESIGN.md), never a copy of an earlier one) and render it:
+   ```bash
+   node scripts/render-banner.mjs docs/banners/v1.2.0.html
+   ```
+3. Set the same version in `package.json`, `src-tauri/tauri.conf.json`, and `src-tauri/Cargo.toml`, then run `cargo check` in `src-tauri/` so `Cargo.lock` follows. The version must be greater than the last release.
+4. Check it:
    ```bash
    node scripts/check-release.mjs v1.2.0
    ```
-3. Commit, then push a tag that matches:
+5. Commit, then push a tag that matches:
    ```bash
    git tag v1.2.0
    git push origin v1.2.0
    ```
-4. The [release workflow](../.github/workflows/release.yml) builds the packages into a **draft** release.
-5. Install a package from the draft and try it. Then publish the draft as the latest release. Users see the update at their next check.
+6. The [release workflow](../.github/workflows/release.yml) builds the packages into a **draft** release. Windows and Linux build one after the other, about 15 minutes each.
+7. Replace the draft's generated notes with the banner and the changelog section:
+   ```bash
+   node scripts/release-notes.mjs 1.2.0 > notes.md
+   gh release edit v1.2.0 --notes-file notes.md
+   ```
+8. Install a package from the draft and try it. Then publish the draft as the latest release. Users see the update at their next check.
 
 Do not mark the release as a pre-release: the updater ignores drafts and pre-releases. Do not delete `latest.json` or the packages from a published release.
 
