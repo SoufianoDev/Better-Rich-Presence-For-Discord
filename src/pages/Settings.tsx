@@ -11,6 +11,7 @@ import { Settings as SettingsType, UpdateStatus } from "../types";
  * (presence mode in the Apps view) are saved where they are changed, never from here.
  */
 const EDITABLE_KEYS: (keyof SettingsType)[] = [
+  "discord_application_id",
   "autostart_enabled",
   "claude_code_enabled",
   "claude_code_timeout_minutes",
@@ -158,6 +159,9 @@ export function Settings({ settings, onSave, update }: SettingsProps) {
     setDraft({ ...draft, [key]: value });
 
   const isDirty = EDITABLE_KEYS.some((key) => draft[key] !== settings[key]);
+  const applicationIdInvalid =
+    draft.discord_application_id.trim() !== "" &&
+    !/^\d{17,20}$/.test(draft.discord_application_id.trim());
 
   const handleSave = async () => {
     // Only the keys edited here come from the draft; the rest (Share switch,
@@ -194,6 +198,38 @@ export function Settings({ settings, onSave, update }: SettingsProps) {
             onChange={(v) => set("autostart_enabled", v)}
           />
         </SettingRow>
+      </Group>
+
+      <Group title="Discord">
+        <SettingRow
+          label="Discord Application ID"
+          description="Use an application you own. The ID is kept in memory for this session only and is not saved to disk."
+        >
+          <input
+            aria-label="Discord Application ID"
+            className="w-36 text-right neo-input text-[13px] py-1 pl-2 pr-1"
+            style={{ borderRadius: "6px" }}
+            type="password"
+            inputMode="numeric"
+            autoComplete="off"
+            maxLength={20}
+            placeholder="Required"
+            value={draft.discord_application_id}
+            onChange={(e) =>
+              set("discord_application_id", e.target.value.replace(/\D/g, "").slice(0, 20))
+            }
+          />
+        </SettingRow>
+        {applicationIdInvalid && (
+          <p className="pb-3 text-[12px] font-semibold text-red-600">
+            Enter a valid 17–20 digit Application ID.
+          </p>
+        )}
+        {!draft.discord_application_id.trim() && (
+          <p className="pb-3 text-[12px] leading-snug text-muted-ink">
+            Rich Presence stays disconnected until you enter your own Application ID. You will need to enter it again after restarting the app.
+          </p>
+        )}
       </Group>
 
       <Group title="Claude Code">
@@ -340,7 +376,7 @@ export function Settings({ settings, onSave, update }: SettingsProps) {
           className="w-full neo-btn bg-primary text-white text-[13px] py-2.5 disabled:opacity-50 disabled:cursor-not-allowed"
           style={{ borderRadius: "6px" }}
           onClick={handleSave}
-          disabled={!isDirty || isSaving}
+          disabled={!isDirty || isSaving || applicationIdInvalid}
         >
           {saveLabel}
         </button>

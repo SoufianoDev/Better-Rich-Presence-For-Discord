@@ -36,6 +36,8 @@ export interface ConnectionInfo {
 }
 
 export interface Settings {
+  /** User-owned Discord Application ID, held in memory for this session only. */
+  discord_application_id: string;
   global_enabled: boolean;
   idle_enabled: boolean;
   idle_threshold_minutes: number;

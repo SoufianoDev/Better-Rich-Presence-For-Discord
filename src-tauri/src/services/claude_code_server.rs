@@ -100,6 +100,8 @@ struct ParsedRequest {
     method: String,
     path: String,
     body: Vec<u8>,
+    is_json: bool,
+    has_origin: bool,
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -117,6 +119,8 @@ struct HeaderBlock {
     content_length: Option<usize>,
     is_chunked: bool,
     expect_continue: bool,
+    is_json: bool,
+    has_origin: bool,
 }
 
 async fn read_http_request(stream: &mut TcpStream) -> Result<ParsedRequest, ReadError> {
@@ -169,6 +173,8 @@ async fn read_http_request(stream: &mut TcpStream) -> Result<ParsedRequest, Read
         method: headers.method,
         path: headers.path,
         body,
+        is_json: headers.is_json,
+        has_origin: headers.has_origin,
     })
 }
 
@@ -218,6 +224,8 @@ fn parse_header_block(raw: &[u8]) -> Result<HeaderBlock, ReadError> {
     let mut content_length = None;
     let mut is_chunked = false;
     let mut expect_continue = false;
+    let mut is_json = false;
+    let mut has_origin = false;
 
     for line in lines {
         if line.is_empty() {
@@ -246,6 +254,13 @@ fn parse_header_block(raw: &[u8]) -> Result<HeaderBlock, ReadError> {
                     expect_continue = true;
                 }
             }
+            "content-type" => {
+                is_json = value
+                    .split(';')
+                    .next()
+                    .is_some_and(|mime| mime.trim().eq_ignore_ascii_case("application/json"));
+            }
+            "origin" => has_origin = !value.is_empty(),
             _ => {}
         }
     }
@@ -256,6 +271,8 @@ fn parse_header_block(raw: &[u8]) -> Result<HeaderBlock, ReadError> {
         content_length,
         is_chunked,
         expect_continue,
+        is_json,
+        has_origin,
     })
 }
 
@@ -316,8 +333,23 @@ fn decode_chunked_body(raw: &[u8]) -> ChunkDecode {
 }
 
 fn route_request(req: &ParsedRequest, tx: &Sender<EngineEvent>) -> Vec<u8> {
+    // Browser-originated requests are not part of Claude Code's native HTTP hook
+    // protocol. Reject them to prevent ordinary web pages from forging local events.
+    if req.has_origin {
+        return http_json_response(
+            403,
+            "Forbidden",
+            r#"{"error":"browser origins are not allowed"}"#,
+        );
+    }
+
     match (req.method.as_str(), req.path.as_str()) {
         ("GET", "/health") => http_json_response(200, "OK", r#"{"status":"ok"}"#),
+        ("POST", CLAUDE_CODE_HOOK_PATH) if !req.is_json => http_json_response(
+            415,
+            "Unsupported Media Type",
+            r#"{"error":"application/json required"}"#,
+        ),
         ("POST", CLAUDE_CODE_HOOK_PATH) => {
             match serde_json::from_slice::<ClaudeHookPayload>(&req.body) {
                 Ok(payload) => {
@@ -357,13 +389,20 @@ mod tests {
 
     #[test]
     fn parses_headers_case_insensitively() {
-        let raw = b"POST /hooks/claude-code?v=1 HTTP/1.1\r\nHost: 127.0.0.1:47892\r\ncontent-length: 42\r\nExpect: 100-continue";
+        let raw = b"POST /hooks/claude-code?v=1 HTTP/1.1\r\nHost: 127.0.0.1:47892\r\ncontent-type: application/json; charset=utf-8\r\ncontent-length: 42\r\nExpect: 100-continue";
         let parsed = parse_header_block(raw).unwrap();
         assert_eq!(parsed.method, "POST");
         assert_eq!(parsed.path, "/hooks/claude-code");
         assert_eq!(parsed.content_length, Some(42));
         assert!(!parsed.is_chunked);
         assert!(parsed.expect_continue);
+        assert!(parsed.is_json);
+        assert!(!parsed.has_origin);
+
+        let browser =
+            parse_header_block(b"POST /hooks/claude-code HTTP/1.1\r\nOrigin: https://example.test")
+                .unwrap();
+        assert!(browser.has_origin);
     }
 
     #[test]
@@ -415,7 +454,7 @@ mod tests {
         // 3. Chunked POST hook
         let chunk_body = r#"{"session_id":"s1","hook_event_name":"SessionEnd"}"#;
         let chunked_req = format!(
-            "POST /hooks/claude-code HTTP/1.1\r\nHost: 127.0.0.1\r\nTransfer-Encoding: chunked\r\n\r\n{:x}\r\n{}\r\n0\r\n\r\n",
+            "POST /hooks/claude-code HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Type: application/json\r\nTransfer-Encoding: chunked\r\n\r\n{:x}\r\n{}\r\n0\r\n\r\n",
             chunk_body.len(),
             chunk_body
         );
@@ -429,9 +468,30 @@ mod tests {
             other => panic!("Unexpected event: {other:?}"),
         }
 
-        // 4. Malformed JSON returns 400
+        // 4. Browser-form content types cannot submit hook events.
+        let form_body = r#"{"session_id":"forged","hook_event_name":"Stop"}"#;
+        let form_req = format!(
+            "POST /hooks/claude-code HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Type: text/plain\r\nContent-Length: {}\r\n\r\n{}",
+            form_body.len(),
+            form_body
+        );
+        let resp = send_raw(addr, form_req.as_bytes()).await;
+        assert!(resp.starts_with("HTTP/1.1 415 Unsupported Media Type"));
+        assert!(rx.try_recv().is_err());
+
+        // 5. Requests carrying a browser Origin are rejected even with JSON.
+        let origin_req = format!(
+            "POST /hooks/claude-code HTTP/1.1\r\nHost: 127.0.0.1\r\nOrigin: https://example.test\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n{}",
+            form_body.len(),
+            form_body
+        );
+        let resp = send_raw(addr, origin_req.as_bytes()).await;
+        assert!(resp.starts_with("HTTP/1.1 403 Forbidden"));
+        assert!(rx.try_recv().is_err());
+
+        // 6. Malformed JSON returns 400.
         let bad_req =
-            b"POST /hooks/claude-code HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Length: 3\r\n\r\n{{{";
+            b"POST /hooks/claude-code HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Type: application/json\r\nContent-Length: 3\r\n\r\n{{{";
         let resp = send_raw(addr, bad_req).await;
         assert!(resp.starts_with("HTTP/1.1 400 Bad Request"));
 

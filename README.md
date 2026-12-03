@@ -3,18 +3,20 @@
 
   <h1>Better Rich Presence for Discord</h1>
 
+  <p><strong>SoufianoDev fork</strong> — based on the original MIT project by <a href="https://github.com/Joao-Camilo-Mallmann/Better-Rich-Presence-For-Discord">João Camilo Mallmann</a>.</p>
+
   <p><strong>Automatic, ultra-lightweight Discord Rich Presence for Windows and Linux.</strong></p>
 
   <p><em>Open source, by coders, for coders: VS Code, language icons, and Claude Code, right on your Discord profile.</em></p>
 
   <p>
-    <a href="https://github.com/Joao-Camilo-Mallmann/Better-Rich-Presence-For-Discord/releases/latest">
-      <img src="https://img.shields.io/github/v/release/Joao-Camilo-Mallmann/Better-Rich-Presence-For-Discord?style=flat-square&label=Release&color=5865F2&labelColor=1E1F22&logo=github&logoColor=white" alt="Release" />
+    <a href="https://github.com/SoufianoDev/Better-Rich-Presence-For-Discord/releases/latest">
+      <img src="https://img.shields.io/github/v/release/SoufianoDev/Better-Rich-Presence-For-Discord?style=flat-square&label=Release&color=5865F2&labelColor=1E1F22&logo=github&logoColor=white" alt="Release" />
     </a>
-    <a href="https://github.com/Joao-Camilo-Mallmann/Better-Rich-Presence-For-Discord">
+    <a href="https://github.com/SoufianoDev/Better-Rich-Presence-For-Discord">
       <img src="https://img.shields.io/badge/Discord-Rich%20Presence-2B2D31?style=flat-square&labelColor=1E1F22&logo=discord&logoColor=5865F2" alt="Discord Rich Presence" />
     </a>
-    <a href="https://github.com/Joao-Camilo-Mallmann/Better-Rich-Presence-For-Discord/releases">
+    <a href="https://github.com/SoufianoDev/Better-Rich-Presence-For-Discord/releases">
       <img src="https://img.shields.io/badge/OS-Windows%20%26%20Linux-2B2D31?style=flat-square&labelColor=1E1F22&logo=linux&logoColor=FCC624" alt="Windows and Linux" />
     </a>
     <a href="LICENSE">
@@ -32,7 +34,7 @@
   </p>
 
   <p>
-    <a href="https://github.com/Joao-Camilo-Mallmann/Better-Rich-Presence-For-Discord/releases/latest">Download</a>
+    <a href="https://github.com/SoufianoDev/Better-Rich-Presence-For-Discord/releases/latest">Download</a>
     ·
     <a href="https://better-discord-rich-presence.netlify.app/">Website</a>
     ·
@@ -92,7 +94,7 @@
 
 ---
 
-**Better Rich Presence** (Better RPC) is a free, open-source Discord Rich Presence app for Windows and Linux. It detects the app you are using and shows it on your Discord profile automatically. 280+ apps work out of the box, code editors such as VS Code, Cursor, JetBrains IDEs, Neovim, and Zed get a programming-language icon, and Claude Code sessions show up live. It needs no Discord Developer Portal application, no tokens, and no account, and its Rust and Tauri 2 core typically uses under 20 MB of RAM.
+**Better Rich Presence** (Better RPC) is a free, open-source Discord Rich Presence app for Windows and Linux. It detects the app you are using and shows it on your Discord profile automatically. 280+ apps work out of the box, code editors such as VS Code, Cursor, JetBrains IDEs, Neovim, and Zed get a programming-language icon, and Claude Code sessions show up live. It connects to Discord Desktop through local IPC and does not request a Discord account token or login. Each user must supply an Application ID for an app they own; it is kept in memory for the current session and is not bundled or written to disk. See [SECURITY.md](SECURITY.md) for the remaining release blockers.
 
 ## Features
 
@@ -101,6 +103,7 @@
 | **280+ Pre-Configured Apps & 390+ Icons** | Out-of-the-box catalog (`apps.json`) with full-color brand icons sourced from theSVG ([`docs/Icons.md`](docs/Icons.md)). |
 | **Claude Code Integration** | Live coding status via local HTTP lifecycle hooks with one-click setup in Settings. |
 | **Windows & Linux Support** | Native Win32 detection on Windows; X11, GNOME Wayland, Hyprland, Sway, and process-scan fallback on Linux. |
+| **Browser Activity** | Detects Discord Web from the foreground browser window title. No extension, remote debugging, background-tab scanning, or browser-to-app bridge. Other pages are shown generically. |
 | **Dynamic & Priority List Modes** | Follow the app in focus as you switch windows, or keep your highest-ranked app shown in Discord. Pick the mode at the top of the Apps tab; a tooltip explains each one. |
 | **Anti-Flicker & Idle Detection** | Smooth debounced transitions and automatic idle status when you step away. |
 | **In-App Updates** | Tells you when a new version is out and installs it, signature-checked, when you ask. Can be turned off in Settings. |
@@ -126,7 +129,7 @@ The app itself:
 
 ## Install
 
-1. **Download** the [latest release](https://github.com/Joao-Camilo-Mallmann/Better-Rich-Presence-For-Discord/releases/latest).
+1. **Download** the [latest release](https://github.com/SoufianoDev/Better-Rich-Presence-For-Discord/releases/latest).
    - **Windows:** get the `.exe` file and run it.
    - **Linux:** use a `.deb`, `.rpm`, or `.AppImage` package when the release includes one. Otherwise [build from source](#build-from-source).
 2. **Keep the Discord desktop app running.** Better Rich Presence talks to it locally over Discord IPC.
@@ -231,7 +234,7 @@ Yes. Add any executable in the **Apps** tab for yourself, or open a pull request
 ### Development
 
 ```bash
-git clone https://github.com/Joao-Camilo-Mallmann/Better-Rich-Presence-For-Discord.git
+git clone https://github.com/SoufianoDev/Better-Rich-Presence-For-Discord.git
 cd Better-Rich-Presence-For-Discord
 bun install
 bun run tauri dev
@@ -284,6 +287,6 @@ Start with [CONTRIBUTING.md](CONTRIBUTING.md) for the build steps, the checklist
     ·
     <a href="https://better-discord-rich-presence.netlify.app/guides/">Guides</a>
     ·
-    <a href="https://github.com/Joao-Camilo-Mallmann/Better-Rich-Presence-For-Discord/releases/latest">Download</a>
+    <a href="https://github.com/SoufianoDev/Better-Rich-Presence-For-Discord/releases/latest">Download</a>
   </sub>
 </div>

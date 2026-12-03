@@ -16,6 +16,12 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
+      - name: Block releases while security review is open
+        run: |
+          if [ -f RELEASE_BLOCKED.md ]; then
+            cat RELEASE_BLOCKED.md
+            exit 1
+          fi
       - name: Check versions and updater key
         run: node scripts/check-release.mjs "$GITHUB_REF_NAME"
 

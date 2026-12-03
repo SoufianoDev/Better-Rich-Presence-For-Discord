@@ -86,9 +86,16 @@ pub fn run() {
             // 4. Create mpsc channel
             let (tx, rx) = mpsc::channel::<EngineEvent>(100);
 
-            // 5. Create DiscordManager
-            let (_discord_manager, discord_handle) =
-                services::discord::DiscordManager::new(app.handle().clone());
+            // 5. Create DiscordManager only when the user supplied their own Application ID.
+            let discord_application_id = settings
+                .discord_application_id
+                .trim()
+                .parse::<u64>()
+                .unwrap_or(models::types::DEFAULT_CLIENT_ID);
+            let (_discord_manager, discord_handle) = services::discord::DiscordManager::new(
+                app.handle().clone(),
+                discord_application_id,
+            );
 
             // 6. Shared State (Consolidated)
             let claude_code_port = settings.claude_code_port;

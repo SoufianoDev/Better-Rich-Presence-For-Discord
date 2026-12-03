@@ -154,7 +154,11 @@ pub fn start_window_watcher(tx: Sender<EngineEvent>, app_state: AppState) {
                     || window_title != last_window_title
                 {
                     let truncated_title =
-                        crate::services::logger::truncate_for_log(&window_title, 80);
+                        if crate::domain::browser::is_browser_process(&process_name) {
+                            "[browser tab title redacted]".to_string()
+                        } else {
+                            crate::services::logger::truncate_for_log(&window_title, 80)
+                        };
                     if is_prioritized {
                         if let Some(ref fg) = foreground_app {
                             debug!(
