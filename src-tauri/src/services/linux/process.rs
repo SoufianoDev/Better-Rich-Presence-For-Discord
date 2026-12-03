@@ -109,6 +109,7 @@ fn pick_foreground_cli_editor(
 
     let mut queue = VecDeque::from([(root_pid, 0usize)]);
     let mut visited = HashSet::from([root_pid]);
+    let mut observed_ttys = HashSet::new();
     let mut best: Option<(usize, usize, u32, String)> = None;
 
     while let Some((parent_pid, depth)) = queue.pop_front() {
@@ -123,6 +124,9 @@ fn pick_foreground_cli_editor(
             let child_depth = depth + 1;
             queue.push_back((process.pid, child_depth));
 
+            if process.tty_nr != 0 {
+                observed_ttys.insert(process.tty_nr);
+            }
             if process.tty_nr == 0
                 || process.process_group != process.foreground_process_group
                 || !is_cli_editor(&process.name)
@@ -144,6 +148,13 @@ fn pick_foreground_cli_editor(
                 best = Some((rule_index, child_depth, process.pid, process.name.clone()));
             }
         }
+    }
+
+    // A shared terminal server may own several windows/tabs. Without a
+    // reliable link from the focused window to one PTY, fail closed instead
+    // of attributing an editor from an inactive terminal tab.
+    if observed_ttys.len() != 1 {
+        return None;
     }
 
     best.map(|(_, _, pid, name)| (pid, name))
@@ -411,6 +422,19 @@ mod tests {
         assert_eq!(
             pick_foreground_cli_editor(&processes, 100, &rules),
             Some((120, "vim.basic".to_string()))
+        );
+    }
+
+    #[test]
+    fn shared_terminal_server_with_multiple_ttys_does_not_guess_the_active_tab() {
+        let processes = vec![
+            process_info(110, 100, 110, 34816, 120, "bash"),
+            process_info(120, 110, 120, 34816, 120, "vim.basic"),
+            process_info(210, 100, 210, 34817, 210, "bash"),
+        ];
+        assert_eq!(
+            pick_foreground_cli_editor(&processes, 100, &[rule("vim", true)]),
+            None
         );
     }
 
