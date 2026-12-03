@@ -195,14 +195,14 @@ mod tests {
     }
 
     #[test]
-    fn generic_uses_the_window_title() {
+    fn generic_and_database_categories_hide_window_titles() {
         assert_eq!(
             format_app_presence("generic", "my-tool", "Report Q3"),
-            "Report Q3"
+            "Active"
         );
         assert_eq!(format_app_presence("generic", "my-tool", ""), "Active");
         assert_eq!(
-            format_app_presence("database", "DBeaver", "DBeaver"),
+            format_app_presence("database", "DBeaver", "Private database"),
             "Active"
         );
     }
