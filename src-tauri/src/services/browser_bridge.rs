@@ -307,8 +307,7 @@ impl BrowserBridgeHandle {
                     .lock()
                     .ok()
                     .and_then(|active| active.clone());
-                let should_activate =
-                    should_activate_target(previous.as_ref(), &target, reason);
+                let should_activate = should_activate_target(previous.as_ref(), &target, reason);
 
                 if let Ok(mut targets) = self.shared.browser_targets.lock() {
                     targets.insert(browser.to_string(), target.clone());
@@ -942,7 +941,11 @@ mod tests {
             &next,
             "background-reconnected"
         ));
-        assert!(should_activate_target(Some(&current), &next, "user-selected"));
+        assert!(should_activate_target(
+            Some(&current),
+            &next,
+            "user-selected"
+        ));
     }
 
     #[test]
