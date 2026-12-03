@@ -283,7 +283,12 @@ pub fn pick_priority_rule(
 
 /// Lists running processes from `/proc`, caching each PID's name.
 pub fn parse_proc_stat_starttime(stat: &str) -> Option<u64> {
-    stat.rsplit_once(')')?.1.split_whitespace().nth(19)?.parse().ok()
+    stat.rsplit_once(')')?
+        .1
+        .split_whitespace()
+        .nth(19)?
+        .parse()
+        .ok()
 }
 
 fn proc_starttime(pid: u32) -> Option<u64> {
