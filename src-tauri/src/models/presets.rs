@@ -4,15 +4,51 @@
 
 use crate::domain::claude_code::{CLAUDE_CODE_DISPLAY_NAME, CLAUDE_CODE_RULE_ID};
 use crate::models::types::AppRule;
+use serde::Deserialize;
+use std::collections::HashSet;
+
+#[derive(Deserialize)]
+struct CatalogApp {
+    id: String,
+    name: String,
+    category: String,
+    executables: Vec<String>,
+}
 
 /// Returns the default list of AppRules.
+///
+/// Every editor in the shared app catalog is enabled by default, alongside
+/// Claude Code. Windows-only .exe entries are ignored.
 pub fn default_app_rules() -> Vec<AppRule> {
-    let mut rules = Vec::new();
-    ensure_claude_code_rule(&mut rules);
+    let mut rules = vec![claude_code_rule(true)];
+    let catalog: Vec<CatalogApp> =
+        serde_json::from_str(include_str!("../../../apps.json"))
+            .expect("Failed to parse apps.json");
+    let mut seen = HashSet::new();
+
+    for app in catalog.into_iter().filter(|app| app.category == "editor") {
+        for executable in app.executables {
+            let process_name = executable.trim();
+            if process_name.is_empty()
+                || process_name.to_ascii_lowercase().ends_with(".exe")
+                || !seen.insert(process_name.to_ascii_lowercase())
+            {
+                continue;
+            }
+
+            rules.push(AppRule::new(
+                process_name,
+                app.name.clone(),
+                app.name.clone(),
+                "",
+                app.id.clone(),
+            ));
+        }
+    }
+
     rules
 }
 
-/// The reserved Apps-list entry that ranks Claude Code sessions.
 fn claude_code_rule(enabled: bool) -> AppRule {
     let mut rule = AppRule::new(
         CLAUDE_CODE_RULE_ID,
@@ -25,10 +61,8 @@ fn claude_code_rule(enabled: bool) -> AppRule {
     rule
 }
 
-/// Makes sure the list has the Claude Code entry. A rule for the Claude Code CLI
-/// process (`claude`, `claude-code`, with or without `.exe`) is replaced in place,
-/// keeping its position and enabled state; otherwise the entry goes to the top.
-/// Returns whether the list changed.
+/// Makes sure the list has the Claude Code entry. A CLI rule is replaced in
+/// place, keeping its position and enabled state; otherwise the entry goes first.
 pub fn ensure_claude_code_rule(rules: &mut Vec<AppRule>) -> bool {
     if rules.iter().any(|r| r.process_name == CLAUDE_CODE_RULE_ID) {
         return false;
@@ -89,9 +123,15 @@ mod tests {
     }
 
     #[test]
-    fn defaults_have_the_entry() {
+    fn defaults_include_catalog_editors_after_claude_code() {
         let rules = default_app_rules();
-        assert_eq!(rules.len(), 1);
         assert_eq!(rules[0].process_name, "claude_code");
+        assert!(rules.iter().any(|r| r.process_name == "code"));
+        assert!(rules.iter().any(|r| r.process_name == "cursor"));
+        assert!(rules.iter().any(|r| r.process_name == "antigravity"));
+        assert!(rules.iter().any(|r| r.process_name == "codium"));
+        assert!(rules.iter().any(|r| r.process_name == "idea"));
+        assert!(rules.iter().all(|r| !r.process_name.ends_with(".exe")));
+        assert!(rules.len() > 20);
     }
 }
