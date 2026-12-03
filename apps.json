@@ -97,6 +97,13 @@
       "vim",
       "gvim.exe"
     ],
+    "linux_executables": [
+      "gvim",
+      "vim.basic",
+      "vim.tiny",
+      "vim.nox",
+      "vim.gtk3"
+    ],
     "client_id": "0",
     "category": "editor",
     "icon_url": "https://raw.githubusercontent.com/SoufianoDev/Better-Rich-Presence-For-Discord/refs/heads/main/public/assets/icons/vim.png"
