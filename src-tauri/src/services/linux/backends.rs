@@ -2,7 +2,7 @@
 //! and hands the output to [`super::parsers`].
 
 use super::parsers::{self, CallFailure, WindowInfo};
-use std::process::{Command, Stdio};
+use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicU64, Ordering};
 
 const GNOME_SHELL: &str = "org.gnome.Shell";
