@@ -55,7 +55,7 @@ export function AppIcon({ name, className = "", size = 24 }: AppIconProps) {
       (a) =>
         a.id === trimmed ||
         a.executables.includes(trimmed.toLowerCase()) ||
-        a.linux_executables?.includes(trimmed.toLowerCase()),
+        a.linux_executables?.includes(trimmed.toLowerCase()) ?? false,
     );
     if (app && app.icon_url) {
       resolvedUrl = app.icon_url;
