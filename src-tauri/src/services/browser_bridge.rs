@@ -10,7 +10,7 @@ use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::fs;
 use std::io::{self, BufRead, BufReader, Read, Write};
-use std::net::{Shutdown, TcpListener, TcpStream};
+use std::net::{TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
@@ -684,38 +684,17 @@ pub fn run_native_host(browser: &str) -> Result<(), String> {
     )
     .map_err(|error| error.to_string())?;
 
-    let output_stream = stream.try_clone().map_err(|error| error.to_string())?;
-    let output_thread = thread::Builder::new()
-        .name("native-messaging-stdout".into())
-        .spawn(move || forward_to_browser(output_stream))
+    let input_stream = stream.try_clone().map_err(|error| error.to_string())?;
+    let (input_done_tx, input_done_rx) = std::sync::mpsc::channel();
+    thread::Builder::new()
+        .name("native-messaging-stdin".into())
+        .spawn(move || {
+            let result = forward_from_browser(input_stream);
+            let _ = input_done_tx.send(result);
+        })
         .map_err(|error| error.to_string())?;
 
-    let stdin = io::stdin();
-    let mut input = stdin.lock();
-    loop {
-        match read_native_frame(&mut input) {
-            Ok(Some(payload)) => {
-                let message: Value = serde_json::from_slice(&payload)
-                    .map_err(|error| format!("Invalid browser message: {error}"))?;
-                let kind = message.get("type").and_then(Value::as_str).unwrap_or_default();
-                if message.get("protocolVersion").and_then(Value::as_u64) != Some(PROTOCOL_VERSION)
-                    || !matches!(kind, "hello" | "tab-state" | "target-selected" | "target-unavailable" | "activity-result")
-                {
-                    continue;
-                }
-                stream
-                    .write_all(&payload)
-                    .and_then(|_| stream.write_all(b"\n"))
-                    .and_then(|_| stream.flush())
-                    .map_err(|error| error.to_string())?;
-            }
-            Ok(None) => break,
-            Err(error) => return Err(error.to_string()),
-        }
-    }
-
-    let _ = stream.shutdown(Shutdown::Both);
-    let _ = output_thread.join();
+    forward_to_browser(stream, input_done_rx);
     Ok(())
 }
 
@@ -739,7 +718,34 @@ fn read_native_frame(reader: &mut impl Read) -> io::Result<Option<Vec<u8>>> {
     Ok(Some(payload))
 }
 
-fn forward_to_browser(stream: TcpStream) {
+fn forward_from_browser(mut stream: TcpStream) -> Result<(), String> {
+    let stdin = io::stdin();
+    let mut input = stdin.lock();
+    loop {
+        match read_native_frame(&mut input) {
+            Ok(Some(payload)) => {
+                let message: Value = serde_json::from_slice(&payload)
+                    .map_err(|error| format!("Invalid browser message: {error}"))?;
+                let kind = message.get("type").and_then(Value::as_str).unwrap_or_default();
+                if message.get("protocolVersion").and_then(Value::as_u64) != Some(PROTOCOL_VERSION)
+                    || !matches!(kind, "hello" | "tab-state" | "target-selected" | "target-unavailable" | "activity-result")
+                {
+                    continue;
+                }
+                stream
+                    .write_all(&payload)
+                    .and_then(|_| stream.write_all(b"\\n"))
+                    .and_then(|_| stream.flush())
+                    .map_err(|error| error.to_string())?;
+            }
+            Ok(None) => return Ok(()),
+            Err(error) => return Err(error.to_string()),
+        }
+    }
+}
+
+fn forward_to_browser(stream: TcpStream, input_done: std::sync::mpsc::Receiver<Result<(), String>>) {
+    let _ = stream.set_read_timeout(Some(Duration::from_millis(250)));
     let mut reader = BufReader::new(stream);
     let stdout = io::stdout();
     let mut output = stdout.lock();
@@ -748,7 +754,7 @@ fn forward_to_browser(stream: TcpStream) {
         match reader.read_line(&mut line) {
             Ok(0) => break,
             Ok(_) if line.len() <= MAX_MESSAGE_SIZE => {
-                let payload = line.trim_end_matches(['\\r', '\\n']).as_bytes();
+                let payload = line.trim_end_matches(['\r', '\n']).as_bytes();
                 if payload.is_empty() {
                     continue;
                 }
@@ -765,6 +771,11 @@ fn forward_to_browser(stream: TcpStream) {
                 }
             }
             Ok(_) => break,
+            Err(error) if matches!(error.kind(), io::ErrorKind::WouldBlock | io::ErrorKind::TimedOut) => {
+                if input_done.try_recv().is_ok() {
+                    break;
+                }
+            }
             Err(_) => break,
         }
     }
