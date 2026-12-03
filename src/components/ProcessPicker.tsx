@@ -13,7 +13,7 @@ function catalogName(processName: string): string | undefined {
   const exe = processName.toLowerCase();
   return appCatalog.find(
     (app) =>
-      app.executables.includes(exe) || app.linux_executables?.includes(exe),
+      app.executables.includes(exe) || (app.linux_executables?.includes(exe) ?? false),
   )?.name;
 }
 
