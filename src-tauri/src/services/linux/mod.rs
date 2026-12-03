@@ -21,7 +21,7 @@ use backends::{BackendUnavailable, IdleBackend, WindowBackend};
 use log::info;
 use parsers::WindowInfo;
 use process::ProcessScanner;
-use std::process::{Child, Command, Stdio};
+use std::process::Child;
 
 /// Official GNOME Extensions UUID for the focused-window D-Bus provider.
 const FOCUSED_WINDOW_EXTENSION_UUID: &str = "focused-window-dbus@flexagoon.com";
@@ -156,9 +156,9 @@ fn detection_hint_with_install(
     let mut parts: Vec<String> = Vec::new();
 
     if window.is_none() {
-        if env.wayland && env.gnome && !tool_available("busctl") {
+        if env.wayland && env.gnome && !tool_available("dbus") {
             parts.push(format!(
-                "GNOME focused-window detection needs the busctl D-Bus utility (provided by systemd). {}",
+                "GNOME focused-window detection needs a D-Bus command-line client (busctl or gdbus). {}",
                 RULES_ONLY
             ));
         } else if env.wayland && env.gnome {
@@ -335,7 +335,7 @@ impl LinuxDetector {
                 self.window_backend,
                 self.idle_backend,
                 self.extension_install_state,
-                backends::command_available,
+                |_| backends::dbus_tool_available(),
             ),
         });
     }
@@ -358,36 +358,14 @@ impl LinuxDetector {
     /// Requests the official GNOME Extensions installation flow. GNOME displays
     /// its own consent dialog; the app never sideloads or silently enables Shell code.
     fn request_focused_window_extension(&mut self) {
-        if !backends::command_available("busctl") {
-            self.extension_install_state = ExtensionInstallState::Failed;
-            return;
-        }
-
-        let child = Command::new("busctl")
-            .args([
-                "--user",
-                "--json=short",
-                "call",
-                "org.gnome.Shell.Extensions",
-                "/org/gnome/Shell/Extensions",
-                "org.gnome.Shell.Extensions",
-                "InstallRemoteExtension",
-                "s",
-                FOCUSED_WINDOW_EXTENSION_UUID,
-            ])
-            .stdin(Stdio::null())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped())
-            .spawn();
-
-        match child {
+        match backends::request_extension_install(FOCUSED_WINDOW_EXTENSION_UUID) {
             Ok(child) => {
                 self.extension_install_child = Some(child);
                 self.extension_install_state = ExtensionInstallState::AwaitingConfirmation;
                 info!("Requested GNOME consent to install focused-window detection");
             }
-            Err(error) => {
-                log::warn!("Could not request GNOME focused-window integration: {error}");
+            Err(_) => {
+                log::warn!("Could not request GNOME focused-window integration");
                 self.extension_install_state = ExtensionInstallState::Failed;
             }
         }
@@ -701,7 +679,7 @@ mod tests {
             None,
             Some(IdleBackend::GnomeMutter),
             ExtensionInstallState::Failed,
-            |tool| tool != "busctl",
+            |tool| tool != "dbus",
         )
         .unwrap();
         assert!(hint.contains("busctl"));
