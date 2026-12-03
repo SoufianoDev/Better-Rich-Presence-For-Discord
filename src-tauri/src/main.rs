@@ -8,9 +8,9 @@ fn main() {
         better_rich_presence_lib::services::browser_bridge::CHROMIUM_EXTENSION_ID
     );
     let is_chromium_host = args.first().is_some_and(|arg| arg == &chromium_origin);
-    let is_firefox_host = args
-        .get(1)
-        .is_some_and(|arg| arg == better_rich_presence_lib::services::browser_bridge::FIREFOX_EXTENSION_ID);
+    let is_firefox_host = args.get(1).is_some_and(|arg| {
+        arg == better_rich_presence_lib::services::browser_bridge::FIREFOX_EXTENSION_ID
+    });
 
     if is_chromium_host || is_firefox_host {
         if let Err(error) =

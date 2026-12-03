@@ -537,14 +537,15 @@ fn handle_client(stream: TcpStream, expected_token: String, handle: BrowserBridg
                         let detected_browser = message
                             .get("browser")
                             .and_then(Value::as_str)
-                            .filter(|name| matches!(*name, "chrome" | "edge" | "brave" | "vivaldi" | "firefox"));
+                            .filter(|name| {
+                                matches!(*name, "chrome" | "edge" | "brave" | "vivaldi" | "firefox")
+                            });
                         if let Some(detected_browser) = detected_browser {
                             if detected_browser != browser {
                                 if let Ok(mut connections) = handle.shared.connections.lock() {
-                                    if connections
-                                        .get(&browser)
-                                        .is_some_and(|connection| connection.generation == generation)
-                                    {
+                                    if connections.get(&browser).is_some_and(|connection| {
+                                        connection.generation == generation
+                                    }) {
                                         connections.remove(&browser);
                                     }
                                     if let Ok(writer_clone) = writer.try_clone() {
