@@ -153,3 +153,12 @@ export interface DiscordUser {
   username: string;
   avatar_url: string;
 }
+
+export interface BrowserBridgeStatus {
+  enabled: boolean;
+  connected_browsers: string[];
+  active_browser: string | null;
+  target_tab_id: number | null;
+  account_label: string | null;
+  installed_browsers: string[];
+}

@@ -783,21 +783,7 @@ fn user_config_dir() -> Result<PathBuf, String> {
 /// Entry point used by the same desktop executable when launched by a browser.
 pub fn run_native_host(browser: &str) -> Result<(), String> {
     let config_path = user_config_dir()?.join(CONFIG_FILE);
-    let config: HostConfig = serde_json::from_slice(
-        &fs::read(&config_path).map_err(|error| format!("Cannot read host config: {error}"))?,
-    )
-    .map_err(|error| format!("Invalid host config: {error}"))?;
-
-    let mut stream = TcpStream::connect(("127.0.0.1", config.port))
-        .map_err(|error| format!("Better Rich Presence is not running: {error}"))?;
-    stream
-        .set_nodelay(true)
-        .map_err(|error| error.to_string())?;
-    write_json_line(
-        &mut stream,
-        &json!({"type": "auth", "token": config.token, "browser": browser}),
-    )
-    .map_err(|error| error.to_string())?;
+    let mut stream = connect_to_desktop(&config_path, browser)?;
 
     let input_stream = stream.try_clone().map_err(|error| error.to_string())?;
     thread::Builder::new()
@@ -813,6 +799,42 @@ pub fn run_native_host(browser: &str) -> Result<(), String> {
     Ok(())
 }
 
+fn connect_to_desktop(config_path: &Path, browser: &str) -> Result<TcpStream, String> {
+    loop {
+        let config = match fs::read(config_path)
+            .map_err(|error| error.to_string())
+            .and_then(|bytes| {
+                serde_json::from_slice::<HostConfig>(&bytes).map_err(|error| error.to_string())
+            })
+        {
+            Ok(config) => config,
+            Err(_) => {
+                thread::sleep(Duration::from_secs(1));
+                continue;
+            }
+        };
+
+        let mut stream = match TcpStream::connect(("127.0.0.1", config.port)) {
+            Ok(stream) => stream,
+            Err(_) => {
+                thread::sleep(Duration::from_secs(1));
+                continue;
+            }
+        };
+        stream
+            .set_nodelay(true)
+            .map_err(|error| error.to_string())?;
+        if write_json_line(
+            &mut stream,
+            &json!({"type": "auth", "token": config.token, "browser": browser}),
+        )
+        .is_ok()
+        {
+            return Ok(stream);
+        }
+        thread::sleep(Duration::from_secs(1));
+    }
+}
 fn read_native_frame(reader: &mut impl Read) -> io::Result<Option<Vec<u8>>> {
     let mut header = [0u8; 4];
     let mut read = 0;

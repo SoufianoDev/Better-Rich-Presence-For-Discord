@@ -21,7 +21,7 @@ Better Rich Presence
 
 The native host is not a separate user-facing Bridge application. It is a mode of the desktop executable, launched by Chrome-family browsers or Firefox through the Native Messaging protocol.
 
-Supported targets: Chrome, Edge, Brave, Vivaldi, and Firefox. The app registers host manifests for detected browser profiles. Chromium host manifests whitelist the extension's fixed ID; Firefox whitelists its fixed add-on ID.
+Supported targets: Chrome, Edge, Brave, Vivaldi, and Firefox on Linux and Windows. The app registers host manifests for detected browser profiles. Chromium host manifests whitelist the extension's fixed ID; Firefox whitelists its fixed add-on ID. macOS Native Messaging registration is not implemented.
 
 ## Discord Web integration limitation
 
@@ -36,6 +36,11 @@ The user selects a Discord Web tab in the extension popup and assigns an account
 When the selected tab closes or navigates away from discord.com, the extension chooses another open tab with the same label. It never switches to a different label. The desktop app holds one active Browser Mode target across connected browsers and only fails over to another browser target with the same label.
 
 The extension does not read Discord usernames, account IDs, cookies, tokens, message contents, local storage, or browsing history.
+
+## Platform caveats
+
+- Native Messaging registration is currently implemented on Linux and Windows only. macOS registration is not implemented.
+- Firefox packaged as Snap or Flatpak is strictly confined. The browser may not be able to locate the host manifest or launch the executable unless Mozilla's WebExtensions XDG portal or Native Messaging proxy is installed and available on D-Bus. See [Mozilla's documentation](https://firefox-source-docs.mozilla.org/toolkit/components/extensions/webextensions/native-messaging-portal-design.html).
 
 ## Transport and privacy
 
@@ -58,3 +63,7 @@ A passing CI build does not test Discord's live web-client internals. Real brows
 - [Chrome Native Messaging](https://developer.chrome.com/docs/extensions/develop/concepts/native-messaging)
 - [Firefox Native Messaging](https://developer.mozilla.org/en-US/docs/Mozilla/Add-ons/WebExtensions/Native_messaging)
 - [Vencord arRPC web adapter](https://github.com/Vendicated/Vencord/blob/main/src/plugins/arRPC.web/index.tsx)
+
+## Host startup and restart behavior
+
+The Native Messaging host waits for the desktop app's authenticated loopback listener and re-reads the per-install configuration while retrying. This handles the browser starting before the desktop app and the desktop app restarting with a new port/token. If the host process exits, the extension retries by persistent browser alarms with bounded backoff.

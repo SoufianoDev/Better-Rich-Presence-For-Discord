@@ -4,7 +4,19 @@ import { DetectionDetails, DetectionHint } from "../components/DetectionStatus";
 import { Toggle } from "../components/Toggle";
 import { describeUpdate, isInstalling } from "../components/UpdateBanner";
 import { usePlatformStatus } from "../hooks/usePlatformStatus";
+import { useBrowserBridgeStatus } from "../hooks/useBrowserBridgeStatus";
 import { Settings as SettingsType, UpdateStatus } from "../types";
+
+const BROWSER_NAMES: Record<string, string> = {
+  chrome: "Chrome",
+  edge: "Microsoft Edge",
+  brave: "Brave",
+  vivaldi: "Vivaldi",
+  firefox: "Firefox",
+};
+
+const browserNames = (browsers: string[]) =>
+  browsers.map((browser) => BROWSER_NAMES[browser] ?? browser).join(", ");
 
 /**
  * Settings edited on this view. `global_enabled` (Share switch) and `priority_mode_enabled`
@@ -144,6 +156,7 @@ export function Settings({ settings, onSave, update }: SettingsProps) {
   const [isSaving, setIsSaving] = useState(false);
   const [justSaved, setJustSaved] = useState(false);
   const platformStatus = usePlatformStatus();
+  const browserBridge = useBrowserBridgeStatus();
 
   useEffect(() => {
     if (settings && !draft) setDraft(settings);
@@ -257,6 +270,35 @@ export function Settings({ settings, onSave, update }: SettingsProps) {
         <p className="pb-3 text-[12px] leading-snug text-muted-ink">
           Browser Mode requires the Discord Web extension. The desktop app registers its Native Messaging host for supported browsers automatically.
         </p>
+        <div className="pb-3 flex flex-col gap-1 text-[12px] leading-snug text-muted-ink">
+          <p>
+            <span className="font-semibold text-ink">Registered browsers:</span>{" "}
+            {browserBridge
+              ? browserBridge.installed_browsers.length
+                ? browserNames(browserBridge.installed_browsers)
+                : "No supported browser profile detected"
+              : "Checking…"}
+          </p>
+          <p>
+            <span className="font-semibold text-ink">Extension connection:</span>{" "}
+            {browserBridge?.connected_browsers.length
+              ? `Connected to ${browserNames(browserBridge.connected_browsers)}`
+              : "Waiting for the extension"}
+          </p>
+          <p>
+            <span className="font-semibold text-ink">Selected target:</span>{" "}
+            {browserBridge?.active_browser && browserBridge.target_tab_id !== null
+              ? `${BROWSER_NAMES[browserBridge.active_browser] ?? browserBridge.active_browser} · tab ${browserBridge.target_tab_id}`
+              : "No Discord Web tab selected"}
+          </p>
+          {browserBridge?.active_browser && (
+            <p>
+              <span className="font-semibold text-ink">Account label:</span>{" "}
+              {browserBridge.account_label || "Single tab · no automatic failover"}
+            </p>
+          )}
+          <p>Install the extension in a registered browser, open Discord Web, then select its tab from the extension popup. Account labels are manual and are not verified by Discord.</p>
+        </div>
       </Group>
 
       <Group title="Claude Code">

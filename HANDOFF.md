@@ -23,7 +23,9 @@
 ## Browser Mode validation and limitations
 
 - CI verifies Rust formatting/tests, the Linux AppImage, extension protocol tests, restricted permissions, JavaScript syntax, and generated Chromium/Firefox packages.
+- The Native Messaging host now waits for the desktop app and re-reads its configuration while reconnecting. The extension retries an exited host with persistent alarms and bounded backoff.
 - CI does not verify the undocumented Discord Web dispatcher against a live logged-in session. Still required: presence rendering, asset rendering, timestamp behavior, tab-close failover, multi-browser failover, extension/background restart, desktop-app restart, Desktop/Browser transport switching, and Windows browser runtime testing.
+- Native Messaging registration is implemented on Linux and Windows only. Firefox Snap/Flatpak may need Mozilla's Native Messaging portal/proxy; macOS is not implemented.
 - The user-assigned account label is not authentication. Never switch to a differently labeled target during automatic failover.
 
 ## Linux activity detection follow-up (PR #2)
