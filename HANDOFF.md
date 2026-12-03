@@ -3,8 +3,10 @@
 ## Current branch
 
 - Repository: `SoufianoDev/Better-Rich-Presence-For-Discord`
-- Working branch: `work/security-browser-foundation`
-- The `main` branch has not been modified or merged.
+- Active follow-up branch: `fix/linux-wayland-ide-detection`
+- Pull request: [#2](https://github.com/SoufianoDev/Better-Rich-Presence-For-Discord/pull/2)
+- Base branch: `main` at `2a6473a34f117cc195ecbcc365833c146741bedd`
+- Do not merge PR #2 until its CI checks pass and the Linux detection changes are reviewed.
 - This is a fork of the MIT-licensed Better Rich Presence project by João Camilo Mallmann. Keep the upstream MIT copyright and license notice.
 
 ## Implemented
@@ -17,6 +19,15 @@
 - The RPC thread stays idle until a user-provided Application ID is configured.
 - Browser page titles and Claude chat titles are hidden by default.
 - The fork has its own Tauri application identifier and updater feed. Automatic update checks are disabled by default.
+
+## Linux activity detection follow-up (PR #2)
+
+- Default Apps rules are now seeded from all `apps.json` entries categorized as editors, with Claude Code first. Existing user rules remain preserved by the current merge logic. Executable aliases are deduplicated while keeping Windows `.exe` names on Windows and excluding them on Linux.
+- GNOME Wayland first probes the existing focused-window backends. If neither is available, the app requests the official GNOME Extensions installation through the Shell D-Bus `InstallRemoteExtension` method for `focused-window-dbus@flexagoon.com`.
+- GNOME's native confirmation prompt is mandatory. The app does not sideload or silently enable Shell code. After acceptance, it polls the D-Bus request and retries backend detection. A decline is remembered for the current app run and leaves the process-rule fallback active.
+- D-Bus calls use `busctl` when available and `gdbus` as a fallback for non-systemd distributions.
+- Other existing Linux backends (Hyprland, Sway, X11 and GNOME Window Calls) remain in place. CKB/crash-handler/driver exclusions are not yet implemented; obtain exact process/window identities from affected systems before adding an exclusion list.
+- The GNOME remote install flow is based on the official GNOME Shell D-Bus API and the Focused Window D-Bus extension listed on extensions.gnome.org. The user must approve the native GNOME dialog; this cannot be bypassed safely or officially.
 
 ## Security review and release blockers
 
