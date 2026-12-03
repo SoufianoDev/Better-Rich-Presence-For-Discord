@@ -120,7 +120,7 @@ pub fn request_extension_install(uuid: &str) -> Result<Child, BackendUnavailable
                 "--user",
                 "--json=short",
                 "call",
-                "org.gnome.Shell.Extensions",
+                "org.gnome.Shell",
                 "/org/gnome/Shell/Extensions",
                 "org.gnome.Shell.Extensions",
                 "InstallRemoteExtension",
