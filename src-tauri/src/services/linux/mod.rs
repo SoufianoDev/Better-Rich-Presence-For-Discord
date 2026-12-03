@@ -43,7 +43,7 @@ impl ExtensionInstallState {
             Self::NotRequested => "Better Rich Presence will request GNOME focused-window integration automatically.",
             Self::AwaitingConfirmation => "GNOME is asking permission to install focused-window detection. Confirm the GNOME dialog to enable automatic window detection.",
             Self::Installed => "GNOME accepted the focused-window component installation. Waiting for its D-Bus service to become available.",
-            Self::AlreadyInstalled => "The focused-window component is already installed but is not responding. It may be disabled in GNOME.",
+            Self::AlreadyInstalled => "The focused-window component is installed, but GNOME could not enable it or its D-Bus service is not responding.",
             Self::Declined => "GNOME installation was declined. Only recognized applications from your Apps rules can be detected until installation is approved.",
             Self::Failed => "Better Rich Presence could not request GNOME focused-window integration. Check that GNOME Shell and the user D-Bus session are available.",
         }
@@ -409,7 +409,10 @@ impl LinuxDetector {
         self.extension_install_state = if output.status.success() && reply.contains("successful") {
             ExtensionInstallState::Installed
         } else if reply.contains("already-installed") {
-            ExtensionInstallState::AlreadyInstalled
+            match backends::enable_extension(FOCUSED_WINDOW_EXTENSION_UUID) {
+                Ok(()) => ExtensionInstallState::Installed,
+                Err(_) => ExtensionInstallState::AlreadyInstalled,
+            }
         } else if reply.contains("cancelled") || error.contains("cancelled") {
             ExtensionInstallState::Declined
         } else {
