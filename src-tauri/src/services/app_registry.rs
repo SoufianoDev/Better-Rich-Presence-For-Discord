@@ -5,6 +5,8 @@ pub struct AppEntry {
     pub id: String,
     pub name: String,
     pub executables: Vec<String>,
+    #[serde(default)]
+    pub linux_executables: Vec<String>,
     pub client_id: String,
     pub category: String,
     pub icon_url: Option<String>,
@@ -29,10 +31,15 @@ impl AppRegistry {
             .to_lowercase();
 
         self.apps.iter().find(|app| {
-            app.executables.iter().any(|exe| {
-                let e = exe.strip_suffix(".exe").unwrap_or(exe).to_lowercase();
-                e == proc
-            })
+            let matches_executable = |executables: &[String]| {
+                executables.iter().any(|exe| {
+                    let e = exe.strip_suffix(".exe").unwrap_or(exe).to_lowercase();
+                    e == proc
+                })
+            };
+            matches_executable(&app.executables)
+                || (cfg!(target_os = "linux")
+                    && matches_executable(&app.linux_executables))
         })
     }
 
@@ -213,6 +220,17 @@ mod tests {
             Some("vscode")
         );
         assert!(registry.find_by_id_or_executable("rust-logo").is_none());
+    }
+
+    #[test]
+    fn vim_catalog_matches_linux_package_executables() {
+        let registry = AppRegistry::new();
+        for executable in ["vim", "gvim", "vim.basic", "vim.tiny", "vim.nox", "vim.gtk3"] {
+            let app = registry.find_app(executable).unwrap();
+            assert_eq!(app.id, "vim", "unexpected catalog entry for {executable}");
+            assert_eq!(app.category, "editor");
+        }
+        assert_eq!(registry.find_app("nvim").map(|app| app.id.as_str()), Some("neovim"));
     }
 
     #[test]
