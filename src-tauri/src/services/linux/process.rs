@@ -162,6 +162,12 @@ pub fn foreground_cli_editor_descendant(
     rules: &[AppRule],
     self_pid: u32,
 ) -> Option<(u32, String)> {
+    if !rules.iter().any(|rule| {
+        rule.enabled && is_cli_editor(&normalize_process_name(&rule.process_name))
+    }) {
+        return None;
+    }
+
     let my_uid = std::fs::metadata("/proc/self").ok()?.uid();
     let entries = std::fs::read_dir("/proc").ok()?;
     let mut processes = Vec::new();
