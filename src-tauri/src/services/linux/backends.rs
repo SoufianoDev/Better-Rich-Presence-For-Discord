@@ -160,6 +160,54 @@ pub fn request_extension_install(uuid: &str) -> Result<Child, BackendUnavailable
     }
 }
 
+/// Enables an already-installed GNOME Shell extension through the Shell D-Bus API.
+pub fn enable_extension(uuid: &str) -> Result<(), BackendUnavailable> {
+    let output = if command_available("busctl") {
+        Command::new("busctl")
+            .args([
+                "--user",
+                "--timeout=30",
+                "call",
+                "org.gnome.Shell",
+                "/org/gnome/Shell",
+                "org.gnome.Shell.Extensions",
+                "EnableExtension",
+                "s",
+                uuid,
+            ])
+            .stdin(Stdio::null())
+            .output()
+            .map_err(|_| BackendUnavailable)?
+    } else if command_available("gdbus") {
+        let uuid_arg = format!("'{}'", uuid);
+        Command::new("gdbus")
+            .args([
+                "call",
+                "--session",
+                "--dest",
+                "org.gnome.Shell",
+                "--object-path",
+                "/org/gnome/Shell",
+                "--timeout",
+                "30",
+                "--method",
+                "org.gnome.Shell.Extensions.EnableExtension",
+                &uuid_arg,
+            ])
+            .stdin(Stdio::null())
+            .output()
+            .map_err(|_| BackendUnavailable)?
+    } else {
+        return Err(BackendUnavailable);
+    };
+
+    if output.status.success() {
+        Ok(())
+    } else {
+        Err(BackendUnavailable)
+    }
+}
+
 /// Runs a command and returns its stdout; a spawn failure or non-zero exit
 /// status means the backend is unavailable.
 fn command_stdout(program: &str, args: &[&str]) -> Result<String, BackendUnavailable> {
