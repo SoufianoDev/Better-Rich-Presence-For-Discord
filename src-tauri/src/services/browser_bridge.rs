@@ -65,8 +65,7 @@ fn should_activate_target(
     reason == "user-selected"
         || (current.browser == next.browser
             && (current.tab_id == next.tab_id
-                || (reason == "same-account-failover"
-                    && current.account_id == next.account_id)))
+                || (reason == "same-account-failover" && current.account_id == next.account_id)))
 }
 
 struct NativeConnection {
@@ -371,7 +370,9 @@ impl BrowserBridgeHandle {
                             was_active = true;
                             replacement = targets
                                 .values()
-                                .find(|target| !account_id.is_empty() && target.account_id == account_id)
+                                .find(|target| {
+                                    !account_id.is_empty() && target.account_id == account_id
+                                })
                                 .cloned();
                             *active = replacement.clone();
                         }
