@@ -3,6 +3,7 @@ name: Verify
 on:
   push:
     branches:
+      - main
       - work/security-browser-foundation
 
 permissions:
