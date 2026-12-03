@@ -6,13 +6,15 @@ use crate::domain::claude_code::{CLAUDE_CODE_DISPLAY_NAME, CLAUDE_CODE_RULE_ID};
 use crate::models::types::AppRule;
 
 /// Returns the default list of AppRules.
+///
+/// Every editor in the shared app catalog is enabled by default, alongside
+/// Claude Code. Windows executable aliases are kept on Windows and omitted on Linux.
 pub fn default_app_rules() -> Vec<AppRule> {
     let mut rules = Vec::new();
     ensure_claude_code_rule(&mut rules);
     rules
 }
 
-/// The reserved Apps-list entry that ranks Claude Code sessions.
 fn claude_code_rule(enabled: bool) -> AppRule {
     let mut rule = AppRule::new(
         CLAUDE_CODE_RULE_ID,
@@ -25,10 +27,9 @@ fn claude_code_rule(enabled: bool) -> AppRule {
     rule
 }
 
-/// Makes sure the list has the Claude Code entry. A rule for the Claude Code CLI
-/// process (`claude`, `claude-code`, with or without `.exe`) is replaced in place,
-/// keeping its position and enabled state; otherwise the entry goes to the top.
-/// Returns whether the list changed.
+/// The reserved Apps-list entry that ranks Claude Code sessions.
+/// A CLI rule for Claude Code is replaced in place, keeping its position and
+/// enabled state; otherwise the entry goes to the top. Returns whether it changed.
 pub fn ensure_claude_code_rule(rules: &mut Vec<AppRule>) -> bool {
     if rules.iter().any(|r| r.process_name == CLAUDE_CODE_RULE_ID) {
         return false;
@@ -89,9 +90,10 @@ mod tests {
     }
 
     #[test]
-    fn defaults_have_the_entry() {
+    fn defaults_have_the_claude_code_entry_only() {
         let rules = default_app_rules();
         assert_eq!(rules.len(), 1);
         assert_eq!(rules[0].process_name, "claude_code");
+        assert!(rules[0].enabled);
     }
 }

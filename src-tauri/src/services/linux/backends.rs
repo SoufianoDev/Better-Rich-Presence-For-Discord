@@ -2,7 +2,7 @@
 //! and hands the output to [`super::parsers`].
 
 use super::parsers::{self, CallFailure, WindowInfo};
-use std::process::{Command, Stdio};
+use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicU64, Ordering};
 
 const GNOME_SHELL: &str = "org.gnome.Shell";
@@ -22,6 +22,190 @@ pub fn command_available(program: &str) -> bool {
     std::env::var_os("PATH")
         .map(|paths| std::env::split_paths(&paths).any(|dir| dir.join(program).is_file()))
         .unwrap_or(false)
+}
+
+/// Whether a usable session-bus command-line client is installed.
+pub fn dbus_tool_available() -> bool {
+    command_available("busctl") || command_available("gdbus")
+}
+
+/// Parses the single string returned by gdbus, e.g. ('json text',).
+fn parse_gdbus_string(stdout: &str) -> Option<String> {
+    let inner = stdout.trim().strip_prefix("('")?.strip_suffix("',)")?;
+    let mut result = String::with_capacity(inner.len());
+    let mut chars = inner.chars();
+    while let Some(ch) = chars.next() {
+        if ch != '\\' {
+            result.push(ch);
+            continue;
+        }
+        match chars.next()? {
+            '\\' => result.push('\\'),
+            '\'' => result.push('\''),
+            '"' => result.push('"'),
+            'n' => result.push('\n'),
+            'r' => result.push('\r'),
+            't' => result.push('\t'),
+            'b' => result.push('\u{0008}'),
+            'f' => result.push('\u{000c}'),
+            other => result.push(other),
+        }
+    }
+    Some(result)
+}
+
+/// Uses gdbus when systemd's busctl is not available (e.g. non-systemd distros).
+fn gdbus_call(
+    destination: &str,
+    path: &str,
+    interface: &str,
+    method: &str,
+    args: &[&str],
+) -> Result<String, CallFailure> {
+    let method_name = format!("{interface}.{method}");
+    let mut argv = vec![
+        "call",
+        "--session",
+        "--dest",
+        destination,
+        "--object-path",
+        path,
+        "--method",
+        &method_name,
+    ];
+    let method_args = if args.first() == Some(&"u") {
+        &args[1..]
+    } else {
+        args
+    };
+    argv.extend_from_slice(method_args);
+
+    let output = Command::new("gdbus")
+        .args(&argv)
+        .stdin(Stdio::null())
+        .output()
+        .map_err(|_| CallFailure::Unavailable)?;
+    if !output.status.success() {
+        return Err(parsers::classify_busctl_error(&String::from_utf8_lossy(
+            &output.stderr,
+        )));
+    }
+
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    if method == "GetIdletime" {
+        let inner = stdout
+            .trim()
+            .strip_prefix('(')
+            .and_then(|value| value.strip_suffix(",)"))
+            .ok_or(CallFailure::Unavailable)?;
+        let value = inner
+            .split_whitespace()
+            .last()
+            .ok_or(CallFailure::Unavailable)?
+            .parse::<u64>()
+            .map_err(|_| CallFailure::Unavailable)?;
+        Ok(format!(r#"{{"type":"t","data":[{value}]}}"#))
+    } else {
+        let value = parse_gdbus_string(&stdout).ok_or(CallFailure::Unavailable)?;
+        let encoded = serde_json::to_string(&value).map_err(|_| CallFailure::Unavailable)?;
+        Ok(format!(r#"{{"type":"s","data":[{encoded}]}}"#))
+    }
+}
+
+/// Starts GNOME's official extension-install prompt using an available D-Bus client.
+pub fn request_extension_install(uuid: &str) -> Result<Child, BackendUnavailable> {
+    if command_available("busctl") {
+        Command::new("busctl")
+            .args([
+                "--user",
+                "--json=short",
+                "--timeout=600",
+                "call",
+                "org.gnome.Shell",
+                "/org/gnome/Shell",
+                "org.gnome.Shell.Extensions",
+                "InstallRemoteExtension",
+                "s",
+                uuid,
+            ])
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .map_err(|_| BackendUnavailable)
+    } else if command_available("gdbus") {
+        // gdbus expects string parameters in GVariant syntax, including quotes.
+        let uuid_arg = format!("'{}'", uuid);
+        Command::new("gdbus")
+            .args([
+                "call",
+                "--session",
+                "--dest",
+                "org.gnome.Shell",
+                "--object-path",
+                "/org/gnome/Shell",
+                "--timeout",
+                "600",
+                "--method",
+                "org.gnome.Shell.Extensions.InstallRemoteExtension",
+                &uuid_arg,
+            ])
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .map_err(|_| BackendUnavailable)
+    } else {
+        Err(BackendUnavailable)
+    }
+}
+
+/// Enables an already-installed GNOME Shell extension through the Shell D-Bus API.
+pub fn enable_extension(uuid: &str) -> Result<(), BackendUnavailable> {
+    let output = if command_available("busctl") {
+        Command::new("busctl")
+            .args([
+                "--user",
+                "--timeout=30",
+                "call",
+                "org.gnome.Shell",
+                "/org/gnome/Shell",
+                "org.gnome.Shell.Extensions",
+                "EnableExtension",
+                "s",
+                uuid,
+            ])
+            .stdin(Stdio::null())
+            .output()
+            .map_err(|_| BackendUnavailable)?
+    } else if command_available("gdbus") {
+        let uuid_arg = format!("'{}'", uuid);
+        Command::new("gdbus")
+            .args([
+                "call",
+                "--session",
+                "--dest",
+                "org.gnome.Shell",
+                "--object-path",
+                "/org/gnome/Shell",
+                "--timeout",
+                "30",
+                "--method",
+                "org.gnome.Shell.Extensions.EnableExtension",
+                &uuid_arg,
+            ])
+            .stdin(Stdio::null())
+            .output()
+            .map_err(|_| BackendUnavailable)?
+    } else {
+        return Err(BackendUnavailable);
+    };
+
+    if output.status.success() {
+        Ok(())
+    } else {
+        Err(BackendUnavailable)
+    }
 }
 
 /// Runs a command and returns its stdout; a spawn failure or non-zero exit
@@ -47,6 +231,10 @@ fn busctl_call(
     method: &str,
     args: &[&str],
 ) -> Result<String, CallFailure> {
+    if !command_available("busctl") {
+        return gdbus_call(destination, path, interface, method, args);
+    }
+
     let mut argv = vec![
         "--user",
         "--json=short",
@@ -68,6 +256,37 @@ fn busctl_call(
         Err(parsers::classify_busctl_error(&String::from_utf8_lossy(
             &output.stderr,
         )))
+    }
+}
+
+#[cfg(test)]
+mod dbus_client_tests {
+    use super::*;
+
+    #[test]
+    fn parses_gdbus_string_replies_and_escapes() {
+        assert_eq!(
+            parse_gdbus_string(r#"('{"title":"Hello"}',)"#).as_deref(),
+            Some(r#"{"title":"Hello"}"#)
+        );
+        assert_eq!(
+            parse_gdbus_string(r#"('A\'s file\nnext',)"#).as_deref(),
+            Some("A's file\nnext")
+        );
+        assert_eq!(parse_gdbus_string("('unterminated')"), None);
+    }
+
+    #[test]
+    fn supports_gdbus_uint64_tuple_replies() {
+        let inner = "(uint64 123456,)";
+        assert_eq!(
+            inner
+                .strip_prefix('(')
+                .and_then(|v| v.strip_suffix(",)"))
+                .and_then(|v| v.split_whitespace().last())
+                .and_then(|v| v.parse::<u64>().ok()),
+            Some(123456)
+        );
     }
 }
 

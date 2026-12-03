@@ -1,5 +1,7 @@
 use crate::models::types::AppError;
 use crate::services::detection_status::PlatformStatus;
+#[cfg(target_os = "linux")]
+use std::path::Path;
 
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct SystemProcessInfo {
@@ -98,7 +100,7 @@ fn list_processes() -> Vec<SystemProcessInfo> {
 /// threads have none), named by executable file name, without desktop daemons.
 #[cfg(target_os = "linux")]
 fn list_processes() -> Vec<SystemProcessInfo> {
-    use crate::services::linux::process::exe_name;
+    use crate::services::linux::process::exe_path;
     use std::os::unix::fs::MetadataExt;
 
     let Ok(my_uid) = std::fs::metadata("/proc/self").map(|m| m.uid()) else {
@@ -117,11 +119,25 @@ fn list_processes() -> Vec<SystemProcessInfo> {
         else {
             continue;
         };
+        // Never suggest this application itself, regardless of its packaged executable name.
+        if pid == std::process::id() {
+            continue;
+        }
         // `/proc/<pid>` is owned by the process's user.
         if entry.metadata().map(|m| m.uid()).ok() != Some(my_uid) {
             continue;
         }
-        let Some(name) = exe_name(pid) else {
+        let Some(path) = exe_path(pid) else {
+            continue;
+        };
+        // Match the previous process-scanner behavior when an executable was
+        // replaced on disk while an older process is still running.
+        let executable_path = path.trim_end_matches(" (deleted)");
+        let Some(name) = Path::new(executable_path)
+            .file_name()
+            .and_then(|value| value.to_str())
+            .map(str::to_lowercase)
+        else {
             continue;
         };
         if is_linux_background_process(&name) {
@@ -199,7 +215,11 @@ fn is_linux_background_process(name: &str) -> bool {
         "gnome-session",
         "gcr-",
     ];
-    EXACT.contains(&name) || PREFIXES.iter().any(|prefix| name.starts_with(prefix))
+    EXACT.contains(&name)
+        || PREFIXES.iter().any(|prefix| name.starts_with(prefix))
+        || name.contains("crashpad_handler")
+        || name.ends_with("-crash-handler")
+        || name.ends_with("_crash_handler")
 }
 
 #[cfg(all(test, target_os = "linux"))]
@@ -213,6 +233,10 @@ mod tests {
         assert!(is_linux_background_process("gsd-power"));
         assert!(is_linux_background_process("gnome-session-service"));
         assert!(is_linux_background_process("qtwebengineprocess"));
+        assert!(is_linux_background_process("chrome_crashpad_handler"));
+        assert!(is_linux_background_process("crashpad_handler"));
+        assert!(is_linux_background_process("another-app-crash-handler"));
+        assert!(is_linux_background_process("another_app_crash_handler"));
         assert!(!is_linux_background_process("firefox"));
         assert!(!is_linux_background_process("gnome-text-editor"));
         assert!(!is_linux_background_process("code"));

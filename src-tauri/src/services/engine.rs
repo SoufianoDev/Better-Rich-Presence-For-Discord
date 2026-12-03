@@ -1041,9 +1041,10 @@ pub fn build_claude_code_presence(
 /// Normalizes a process or rule name for matching: trimmed, lowercase, without `.exe`.
 pub fn normalize_process_name(name: &str) -> String {
     let lower = name.trim().to_lowercase();
-    match lower.strip_suffix(".exe") {
-        Some(stripped) => stripped.to_string(),
-        None => lower,
+    let normalized = lower.strip_suffix(".exe").unwrap_or(&lower);
+    match normalized {
+        "gvim" | "vim.basic" | "vim.tiny" | "vim.nox" | "vim.gtk3" => "vim".to_string(),
+        other => other.to_string(),
     }
 }
 
@@ -1492,6 +1493,26 @@ mod tests {
         assert!(rule_matches(&rule("Code.EXE", true), "code"));
         assert!(rule_matches(&rule("code", true), "code.exe"));
         assert!(!rule_matches(&rule("code", false), "code"));
+    }
+
+    #[test]
+    fn vim_package_executables_match_the_canonical_vim_rule() {
+        for executable in [
+            "vim",
+            "gvim",
+            "vim.basic",
+            "vim.tiny",
+            "vim.nox",
+            "vim.gtk3",
+        ] {
+            assert!(
+                rule_matches(&rule("vim", true), executable),
+                "Vim rule did not match {executable}"
+            );
+        }
+        assert!(rule_matches(&rule("vim", true), "vim.basic.exe"));
+        assert!(!rule_matches(&rule("vim", false), "vim.basic"));
+        assert!(!rule_matches(&rule("nvim", true), "vim.basic"));
     }
 
     #[test]
