@@ -25,13 +25,17 @@ pub fn default_app_rules() -> Vec<AppRule> {
         serde_json::from_str(include_str!("../../../apps.json"))
             .expect("Failed to parse apps.json");
     let mut seen = HashSet::new();
+    let windows_target = cfg!(windows);
 
     for app in catalog.into_iter().filter(|app| app.category == "editor") {
         for executable in app.executables {
             let process_name = executable.trim();
+            let normalized = process_name
+                .trim_end_matches(".exe")
+                .to_ascii_lowercase();
             if process_name.is_empty()
-                || process_name.to_ascii_lowercase().ends_with(".exe")
-                || !seen.insert(process_name.to_ascii_lowercase())
+                || (!windows_target && process_name.to_ascii_lowercase().ends_with(".exe"))
+                || !seen.insert(normalized)
             {
                 continue;
             }
@@ -131,7 +135,11 @@ mod tests {
         assert!(rules.iter().any(|r| r.process_name == "antigravity"));
         assert!(rules.iter().any(|r| r.process_name == "codium"));
         assert!(rules.iter().any(|r| r.process_name == "idea"));
-        assert!(rules.iter().all(|r| !r.process_name.ends_with(".exe")));
+        if cfg!(windows) {
+            assert!(rules.iter().any(|r| r.process_name.ends_with(".exe")));
+        } else {
+            assert!(rules.iter().all(|r| !r.process_name.ends_with(".exe")));
+        }
         assert!(rules.len() > 20);
     }
 }
