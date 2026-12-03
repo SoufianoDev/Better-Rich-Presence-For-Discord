@@ -32,6 +32,7 @@ export function PresenceCard({
   profile = defaultProfile,
 }: PresenceCardProps) {
   const [elapsed, setElapsed] = useState<string>("");
+  const [failedAvatarUrl, setFailedAvatarUrl] = useState<string | null>(null);
 
   useEffect(() => {
     if (!presence?.timestamp) {
@@ -128,25 +129,12 @@ export function PresenceCard({
             backgroundColor: "var(--surface-black)",
           }}
         >
-          {profile.avatarUrl ? (
+          {profile.avatarUrl && failedAvatarUrl !== profile.avatarUrl ? (
             <img
               src={profile.avatarUrl}
               alt={profile.username}
               className="w-full h-full rounded-full object-cover"
-              onError={(e) => {
-                (e.target as HTMLElement).style.display = "none";
-                const parent = (e.target as HTMLElement).parentElement;
-                if (parent) {
-                  const fallback = document.createElement("div");
-                  fallback.className =
-                    "w-full h-full rounded-full flex items-center justify-center text-xl font-bold text-white";
-                  fallback.style.backgroundColor = getAvatarColor(
-                    profile.username,
-                  );
-                  fallback.innerText = profile.username.charAt(0).toUpperCase();
-                  parent.appendChild(fallback);
-                }
-              }}
+              onError={() => setFailedAvatarUrl(profile.avatarUrl)}
             />
           ) : (
             <div

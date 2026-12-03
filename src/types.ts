@@ -36,8 +36,10 @@ export interface ConnectionInfo {
 }
 
 export interface Settings {
-  /** User-owned Discord Application ID, held in memory for this session only. */
+  /** User-owned Discord Application ID, saved locally when custom mode is selected. */
   discord_application_id: string;
+  /** Whether to use the user's application instead of the original one. */
+  use_custom_discord_application_id: boolean;
   global_enabled: boolean;
   idle_enabled: boolean;
   idle_threshold_minutes: number;

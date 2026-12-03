@@ -70,6 +70,8 @@ pub fn format_app_presence(category: &str, app_name: &str, window_title: &str) -
     let has_subject = !subject.is_empty() && !subject.eq_ignore_ascii_case(app_name);
 
     match category {
+        "security" | "database" | "generic" => "Active".to_string(),
+        "data" => "Analyzing data".to_string(),
         "editor" => {
             let file_name = match title.split(" - ").next() {
                 Some(first) if title.contains(" - ") => first
@@ -112,6 +114,14 @@ pub fn format_app_presence(category: &str, app_name: &str, window_title: &str) -
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn sensitive_and_unlisted_categories_do_not_expose_window_titles() {
+        for category in ["security", "database", "data", "generic"] {
+            let presence = format_app_presence(category, "App", "Private document title");
+            assert!(!presence.contains("Private document"));
+        }
+    }
 
     #[test]
     fn browser_titles_are_not_shared() {

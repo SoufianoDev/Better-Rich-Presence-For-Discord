@@ -12,6 +12,7 @@ import { Settings as SettingsType, UpdateStatus } from "../types";
  */
 const EDITABLE_KEYS: (keyof SettingsType)[] = [
   "discord_application_id",
+  "use_custom_discord_application_id",
   "autostart_enabled",
   "claude_code_enabled",
   "claude_code_timeout_minutes",
@@ -160,7 +161,7 @@ export function Settings({ settings, onSave, update }: SettingsProps) {
 
   const isDirty = EDITABLE_KEYS.some((key) => draft[key] !== settings[key]);
   const applicationIdInvalid =
-    draft.discord_application_id.trim() !== "" &&
+    draft.use_custom_discord_application_id &&
     !/^\d{17,20}$/.test(draft.discord_application_id.trim());
 
   const handleSave = async () => {
@@ -202,32 +203,44 @@ export function Settings({ settings, onSave, update }: SettingsProps) {
 
       <Group title="Discord">
         <SettingRow
-          label="Discord Application ID"
-          description="Use an application you own. The ID is kept in memory for this session only and is not saved to disk."
+          label="Use my own Discord Application ID"
+          description="Off: use this fork's build-time Application ID. On: use your own application from Discord Developer Portal."
         >
-          <input
-            aria-label="Discord Application ID"
-            className="w-36 text-right neo-input text-[13px] py-1 pl-2 pr-1"
-            style={{ borderRadius: "6px" }}
-            type="password"
-            inputMode="numeric"
-            autoComplete="off"
-            maxLength={20}
-            placeholder="Required"
-            value={draft.discord_application_id}
-            onChange={(e) =>
-              set("discord_application_id", e.target.value.replace(/\D/g, "").slice(0, 20))
-            }
+          <Toggle
+            label="Use my own Discord Application ID"
+            checked={draft.use_custom_discord_application_id}
+            onChange={(v) => set("use_custom_discord_application_id", v)}
           />
         </SettingRow>
+        {draft.use_custom_discord_application_id && (
+          <SettingRow
+            label="Custom Application ID"
+            description="Copy the Application ID from your app's General Information page. Saved locally."
+          >
+            <input
+              aria-label="Custom Discord Application ID"
+              className="w-36 text-right neo-input text-[13px] py-1 pl-2 pr-1"
+              style={{ borderRadius: "6px" }}
+              type="text"
+              inputMode="numeric"
+              autoComplete="off"
+              maxLength={20}
+              placeholder="17–20 digits"
+              value={draft.discord_application_id}
+              onChange={(e) =>
+                set("discord_application_id", e.target.value.replace(/\D/g, "").slice(0, 20))
+              }
+            />
+          </SettingRow>
+        )}
         {applicationIdInvalid && (
           <p className="pb-3 text-[12px] font-semibold text-red-600">
             Enter a valid 17–20 digit Application ID.
           </p>
         )}
-        {!draft.discord_application_id.trim() && (
+        {!draft.use_custom_discord_application_id && (
           <p className="pb-3 text-[12px] leading-snug text-muted-ink">
-            Rich Presence stays disconnected until you enter your own Application ID. You will need to enter it again after restarting the app.
+            Using this fork's shared Application ID. Development builds without a configured ID need your own ID to connect; your saved custom ID is kept when this switch is off.
           </p>
         )}
       </Group>

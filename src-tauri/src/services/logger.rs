@@ -248,10 +248,22 @@ pub fn component_tag(target: &str) -> (Cow<'static, str>, &'static str) {
     (Cow::Owned(crate_name.to_string()), "\x1b[90m")
 }
 
-/// Trims whitespace, flattens newlines to spaces, and truncates safely at a
+/// Strips ASCII/Unicode control characters (including ESC `\x1b`, BEL `\x07`,
+/// and C1 controls) while flattening `\r`, `\n`, and `\t` to spaces.
+pub fn sanitize_log_text(text: &str) -> String {
+    text.chars()
+        .filter_map(|c| match c {
+            '\r' | '\n' | '\t' => Some(' '),
+            _ if c.is_control() => None,
+            _ => Some(c),
+        })
+        .collect()
+}
+
+/// Trims whitespace, strips control characters, and truncates safely at a
 /// UTF-8 character boundary.
 pub fn truncate_for_log(text: &str, max_chars: usize) -> String {
-    let normalized = text.replace(['\r', '\n'], " ");
+    let normalized = sanitize_log_text(text);
     let trimmed = normalized.trim();
     if max_chars == 0 {
         return String::new();
@@ -379,7 +391,7 @@ impl Log for AppLogger {
         }
 
         let timestamp = chrono::Local::now().format("%H:%M:%S").to_string();
-        let message = format!("{}", record.args());
+        let message = sanitize_log_text(&format!("{}", record.args()));
         let line = format_terminal_line(
             &timestamp,
             record.level(),
@@ -563,5 +575,35 @@ mod tests {
         assert_eq!(truncate_for_log("#🌍│geral-do-geral", 6), "#🌍│ge…");
         assert_eq!(truncate_for_log("abc", 1), "…");
         assert_eq!(truncate_for_log("abc", 0), "");
+    }
+
+    #[test]
+    fn sanitize_log_text_strips_ansi_and_osc_escape_sequences() {
+        let evil = "\x1b]52;c;cHduZWQ=\x07Evil\x1b[31mTitle\x00\u{009b}X";
+        assert_eq!(sanitize_log_text(evil), "]52;c;cHduZWQ=Evil[31mTitleX");
+        assert!(!sanitize_log_text(evil).contains('\x1b'));
+        assert!(!sanitize_log_text(evil).contains('\x07'));
+
+        let truncated = truncate_for_log(evil, 12);
+        assert!(!truncated.contains('\x1b'));
+
+        let plain = format_terminal_line(
+            "21:15:00",
+            Level::Info,
+            "better_rich_presence_lib::services::engine",
+            &sanitize_log_text(evil),
+            false,
+        );
+        assert!(!plain.contains('\x1b'));
+
+        let colored = format_terminal_line(
+            "21:15:00",
+            Level::Info,
+            "better_rich_presence_lib::services::engine",
+            &sanitize_log_text(evil),
+            true,
+        );
+        assert!(colored.contains("\x1b[1;92m"));
+        assert!(!colored.contains("\x1b]52"));
     }
 }

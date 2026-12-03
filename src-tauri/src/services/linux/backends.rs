@@ -2,6 +2,8 @@
 //! and hands the output to [`super::parsers`].
 
 use super::parsers::{self, CallFailure, WindowInfo};
+use std::os::unix::fs::{MetadataExt, PermissionsExt};
+use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicU64, Ordering};
 
@@ -17,11 +19,37 @@ const MUTTER_IDLE_PATH: &str = "/org/gnome/Mutter/IdleMonitor/Core";
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct BackendUnavailable;
 
-/// Whether `program` exists as a file in one of the `PATH` directories.
+fn resolve_trusted_command(program: &str) -> Result<PathBuf, BackendUnavailable> {
+    if program.is_empty() || Path::new(program).components().count() != 1 {
+        return Err(BackendUnavailable);
+    }
+
+    for directory in ["/usr/bin", "/bin", "/usr/sbin", "/sbin"] {
+        let root = Path::new(directory);
+        let Ok(root_metadata) = std::fs::metadata(root) else {
+            continue;
+        };
+        if root_metadata.uid() != 0 || root_metadata.permissions().mode() & 0o022 != 0 {
+            continue;
+        }
+
+        let path = root.join(program);
+        let Ok(metadata) = std::fs::metadata(&path) else {
+            continue;
+        };
+        if metadata.is_file()
+            && metadata.uid() == 0
+            && metadata.permissions().mode() & 0o022 == 0
+            && metadata.permissions().mode() & 0o111 != 0
+        {
+            return Ok(path);
+        }
+    }
+    Err(BackendUnavailable)
+}
+
 pub fn command_available(program: &str) -> bool {
-    std::env::var_os("PATH")
-        .map(|paths| std::env::split_paths(&paths).any(|dir| dir.join(program).is_file()))
-        .unwrap_or(false)
+    resolve_trusted_command(program).is_ok()
 }
 
 /// Whether a usable session-bus command-line client is installed.
@@ -80,7 +108,8 @@ fn gdbus_call(
     };
     argv.extend_from_slice(method_args);
 
-    let output = Command::new("gdbus")
+    let gdbus = resolve_trusted_command("gdbus").map_err(|_| CallFailure::Unavailable)?;
+    let output = Command::new(gdbus)
         .args(&argv)
         .stdin(Stdio::null())
         .output()
@@ -115,7 +144,7 @@ fn gdbus_call(
 /// Starts GNOME's official extension-install prompt using an available D-Bus client.
 pub fn request_extension_install(uuid: &str) -> Result<Child, BackendUnavailable> {
     if command_available("busctl") {
-        Command::new("busctl")
+        Command::new(resolve_trusted_command("busctl")?)
             .args([
                 "--user",
                 "--json=short",
@@ -136,7 +165,7 @@ pub fn request_extension_install(uuid: &str) -> Result<Child, BackendUnavailable
     } else if command_available("gdbus") {
         // gdbus expects string parameters in GVariant syntax, including quotes.
         let uuid_arg = format!("'{}'", uuid);
-        Command::new("gdbus")
+        Command::new(resolve_trusted_command("gdbus")?)
             .args([
                 "call",
                 "--session",
@@ -163,7 +192,7 @@ pub fn request_extension_install(uuid: &str) -> Result<Child, BackendUnavailable
 /// Enables an already-installed GNOME Shell extension through the Shell D-Bus API.
 pub fn enable_extension(uuid: &str) -> Result<(), BackendUnavailable> {
     let output = if command_available("busctl") {
-        Command::new("busctl")
+        Command::new(resolve_trusted_command("busctl")?)
             .args([
                 "--user",
                 "--timeout=30",
@@ -180,7 +209,7 @@ pub fn enable_extension(uuid: &str) -> Result<(), BackendUnavailable> {
             .map_err(|_| BackendUnavailable)?
     } else if command_available("gdbus") {
         let uuid_arg = format!("'{}'", uuid);
-        Command::new("gdbus")
+        Command::new(resolve_trusted_command("gdbus")?)
             .args([
                 "call",
                 "--session",
@@ -211,7 +240,7 @@ pub fn enable_extension(uuid: &str) -> Result<(), BackendUnavailable> {
 /// Runs a command and returns its stdout; a spawn failure or non-zero exit
 /// status means the backend is unavailable.
 fn command_stdout(program: &str, args: &[&str]) -> Result<String, BackendUnavailable> {
-    let output = Command::new(program)
+    let output = Command::new(resolve_trusted_command(program)?)
         .args(args)
         .stdin(Stdio::null())
         .output()
@@ -245,7 +274,8 @@ fn busctl_call(
         method,
     ];
     argv.extend_from_slice(args);
-    let output = Command::new("busctl")
+    let busctl = resolve_trusted_command("busctl").map_err(|_| CallFailure::Unavailable)?;
+    let output = Command::new(busctl)
         .args(&argv)
         .stdin(Stdio::null())
         .output()

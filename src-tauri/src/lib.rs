@@ -51,6 +51,18 @@ pub fn run() {
                 Settings::default()
             };
 
+            let hook_token = settings_store
+                .get("claude_code_hook_token")
+                .and_then(|value| value.as_str().map(str::to_string))
+                .filter(|token| services::claude_code_config::is_valid_hook_token(token))
+                .unwrap_or_else(|| {
+                    let token = services::claude_code_config::generate_hook_token();
+                    settings_store.set("claude_code_hook_token", serde_json::json!(token));
+                    let _ = settings_store.save();
+                    token
+                });
+            let claude_server = services::claude_code_server::ClaudeServerManager::new();
+
             // 2. Load app_rules from store
             let rules_store = app
                 .store("rules.json")
@@ -86,21 +98,25 @@ pub fn run() {
             // 4. Create mpsc channel
             let (tx, rx) = mpsc::channel::<EngineEvent>(100);
 
-            // 5. Create DiscordManager only when the user supplied their own Application ID.
-            let discord_application_id = settings
-                .discord_application_id
-                .trim()
-                .parse::<u64>()
-                .unwrap_or(models::types::DEFAULT_CLIENT_ID);
+            // 5. Use the original application unless the user selected their own ID.
+            let discord_application_id = models::types::effective_discord_application_id(
+                settings.use_custom_discord_application_id,
+                &settings.discord_application_id,
+            );
             let (_discord_manager, discord_handle) = services::discord::DiscordManager::new(
                 app.handle().clone(),
                 discord_application_id,
             );
 
             // 6. Shared State (Consolidated)
-            let claude_code_port = settings.claude_code_port;
-            let app_state =
-                AppState::new(app.handle().clone(), discord_handle, app_rules, settings);
+            let app_state = AppState::new(
+                app.handle().clone(),
+                discord_handle,
+                app_rules,
+                settings,
+                hook_token,
+                claude_server,
+            );
 
             app.manage(app_state.clone());
             app.manage(tx.clone());
@@ -108,12 +124,14 @@ pub fn run() {
             // 7. Spawn Watcher Task
             services::watcher::start_window_watcher(tx.clone(), app_state.clone());
 
-            // 8. Spawn Claude Code HTTP Hook Receiver
-            services::claude_code_server::start_claude_code_server(
-                claude_code_port,
-                tx.clone(),
-                app_state.clone(),
-            );
+            // 8. Start the Claude hook receiver only when integration is enabled and installed.
+            {
+                let state = app_state.clone();
+                let sender = tx.clone();
+                tauri::async_runtime::spawn(async move {
+                    state.sync_claude_server(sender).await;
+                });
+            }
 
             // 9. Spawn Engine Task
             services::engine::start_engine(rx, app_state.clone());
