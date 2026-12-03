@@ -48,6 +48,20 @@ struct SelectedTarget {
     account_label: String,
 }
 
+fn should_activate_target(
+    current: Option<&SelectedTarget>,
+    next: &SelectedTarget,
+    reason: &str,
+) -> bool {
+    let Some(current) = current else {
+        return true;
+    };
+
+    reason == "user-selected"
+        || (current.browser == next.browser && current.tab_id == next.tab_id)
+        || (!next.account_label.is_empty() && current.account_label == next.account_label)
+}
+
 struct NativeConnection {
     generation: u64,
     writer: TcpStream,
@@ -283,13 +297,40 @@ impl BrowserBridgeHandle {
                     tab_id,
                     account_label,
                 };
+                let reason = message
+                    .get("reason")
+                    .and_then(Value::as_str)
+                    .unwrap_or_default();
+                let previous = self
+                    .shared
+                    .active_target
+                    .lock()
+                    .ok()
+                    .and_then(|active| active.clone());
+                let should_activate =
+                    should_activate_target(previous.as_ref(), &target, reason);
+
                 if let Ok(mut targets) = self.shared.browser_targets.lock() {
                     targets.insert(browser.to_string(), target.clone());
                 }
-                if let Ok(mut active) = self.shared.active_target.lock() {
-                    *active = Some(target);
+                if should_activate {
+                    if let Some(previous) = previous
+                        .as_ref()
+                        .filter(|previous| previous.browser != target.browser)
+                    {
+                        self.send_to_browser(
+                            &previous.browser,
+                            json!({
+                                "protocolVersion": PROTOCOL_VERSION,
+                                "type": "clear-activity"
+                            }),
+                        );
+                    }
+                    if let Ok(mut active) = self.shared.active_target.lock() {
+                        *active = Some(target);
+                    }
+                    self.flush_pending();
                 }
-                self.flush_pending();
                 self.emit_status();
             }
             Some("target-unavailable") => {
@@ -801,6 +842,12 @@ fn read_native_frame(reader: &mut impl Read) -> io::Result<Option<Vec<u8>>> {
     Ok(Some(payload))
 }
 
+fn write_line_delimited_message(writer: &mut impl Write, payload: &[u8]) -> io::Result<()> {
+    writer.write_all(payload)?;
+    writer.write_all(b"\n")?;
+    writer.flush()
+}
+
 fn forward_from_browser(mut stream: TcpStream) -> Result<(), String> {
     let result = (|| {
         let stdin = io::stdin();
@@ -810,7 +857,10 @@ fn forward_from_browser(mut stream: TcpStream) -> Result<(), String> {
                 Ok(Some(payload)) => {
                     let message: Value = serde_json::from_slice(&payload)
                         .map_err(|error| format!("Invalid browser message: {error}"))?;
-                    let kind = message.get("type").and_then(Value::as_str).unwrap_or_default();
+                    let kind = message
+                        .get("type")
+                        .and_then(Value::as_str)
+                        .unwrap_or_default();
                     if message.get("protocolVersion").and_then(Value::as_u64)
                         != Some(PROTOCOL_VERSION)
                         || !matches!(
@@ -824,10 +874,7 @@ fn forward_from_browser(mut stream: TcpStream) -> Result<(), String> {
                     {
                         continue;
                     }
-                    stream
-                        .write_all(&payload)
-                        .and_then(|_| stream.write_all(b"\\n"))
-                        .and_then(|_| stream.flush())
+                    write_line_delimited_message(&mut stream, &payload)
                         .map_err(|error| error.to_string())?;
                 }
                 Ok(None) => return Ok(()),
@@ -878,13 +925,68 @@ mod tests {
     use std::io::Cursor;
 
     #[test]
+    fn background_reconnect_cannot_take_over_a_different_account() {
+        let current = SelectedTarget {
+            browser: "chrome".into(),
+            tab_id: 10,
+            account_label: "personal".into(),
+        };
+        let next = SelectedTarget {
+            browser: "firefox".into(),
+            tab_id: 20,
+            account_label: "work".into(),
+        };
+
+        assert!(!should_activate_target(
+            Some(&current),
+            &next,
+            "background-reconnected"
+        ));
+        assert!(should_activate_target(Some(&current), &next, "user-selected"));
+    }
+
+    #[test]
+    fn same_account_can_fail_over_to_another_browser() {
+        let current = SelectedTarget {
+            browser: "chrome".into(),
+            tab_id: 10,
+            account_label: "personal".into(),
+        };
+        let next = SelectedTarget {
+            browser: "firefox".into(),
+            tab_id: 20,
+            account_label: "personal".into(),
+        };
+
+        assert!(should_activate_target(
+            Some(&current),
+            &next,
+            "same-label-failover"
+        ));
+    }
+
+    #[test]
     fn reads_a_length_prefixed_native_message() {
         let payload = br#"{"protocolVersion":1,"type":"hello"}"#;
         let mut frame = (payload.len() as u32).to_le_bytes().to_vec();
         frame.extend_from_slice(payload);
 
         let mut reader = Cursor::new(frame);
-        assert_eq!(read_native_frame(&mut reader).unwrap(), Some(payload.to_vec()));
+        assert_eq!(
+            read_native_frame(&mut reader).unwrap(),
+            Some(payload.to_vec())
+        );
+    }
+
+    #[test]
+    fn forwards_native_messages_with_a_real_line_separator() {
+        let payload = br#"{"protocolVersion":1,"type":"hello"}"#;
+        let mut output = Vec::new();
+        write_line_delimited_message(&mut output, payload).unwrap();
+
+        let mut expected = payload.to_vec();
+        expected.push(10);
+        assert_eq!(output, expected);
     }
 
     #[test]
@@ -927,5 +1029,4 @@ mod tests {
         assert_eq!(token.len(), 64);
         assert!(token.bytes().all(|byte| byte.is_ascii_hexdigit()));
     }
-
 }
