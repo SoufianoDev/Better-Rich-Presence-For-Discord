@@ -48,8 +48,8 @@ pub async fn get_platform_status() -> Result<PlatformStatus, AppError> {
 #[tauri::command]
 pub async fn get_browser_bridge_status(
     state: tauri::State<'_, crate::models::types::AppState>,
-) -> crate::services::browser_bridge::BrowserBridgeStatus {
-    state.discord_handle.browser_status()
+) -> Result<crate::services::browser_bridge::BrowserBridgeStatus, AppError> {
+    Ok(state.discord_handle.browser_status())
 }
 
 #[cfg(not(target_os = "linux"))]
