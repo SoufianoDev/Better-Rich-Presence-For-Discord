@@ -354,7 +354,7 @@ impl DiscordManager {
                         if client_id == DEFAULT_CLIENT_ID {
                             pending_activity = None;
                             observed_connected = false;
-                            if let Some(old_client) = client.take() {
+                            if let Some(mut old_client) = client.take() {
                                 if shared.connected.load(Ordering::Acquire) {
                                     let _ = old_client.clear_activity();
                                 }
@@ -425,7 +425,7 @@ impl DiscordManager {
                     }
                 },
                 Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {
-                    if let Some(mut old_client) = client.take() {
+                    if let Some(old_client) = client.take() {
                         let restart_requested =
                             shared.restart_requested.swap(false, Ordering::AcqRel);
                         let connected = shared.connected.load(Ordering::Acquire);
