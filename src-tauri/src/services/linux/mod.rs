@@ -21,6 +21,34 @@ use backends::{BackendUnavailable, IdleBackend, WindowBackend};
 use log::info;
 use parsers::WindowInfo;
 use process::ProcessScanner;
+use std::process::{Child, Command, Stdio};
+
+/// Official GNOME Extensions UUID for the focused-window D-Bus provider.
+const FOCUSED_WINDOW_EXTENSION_UUID: &str = "focused-window-dbus@flexagoon.com";
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+enum ExtensionInstallState {
+    #[default]
+    NotRequested,
+    AwaitingConfirmation,
+    Installed,
+    AlreadyInstalled,
+    Declined,
+    Failed,
+}
+
+impl ExtensionInstallState {
+    fn hint(self) -> &'static str {
+        match self {
+            Self::NotRequested => "Better Rich Presence will request GNOME focused-window integration automatically.",
+            Self::AwaitingConfirmation => "GNOME is asking permission to install focused-window detection. Confirm the GNOME dialog to enable automatic window detection.",
+            Self::Installed => "GNOME accepted the focused-window component installation. Waiting for its D-Bus service to become available.",
+            Self::AlreadyInstalled => "The focused-window component is already installed but is not responding. It may be disabled in GNOME.",
+            Self::Declined => "GNOME installation was declined. Only recognized applications from your Apps rules can be detected until installation is approved.",
+            Self::Failed => "Better Rich Presence could not request GNOME focused-window integration. Check that GNOME Shell and the user D-Bus session are available.",
+        }
+    }
+}
 
 /// Re-detect backends every 30 ticks (60 s at the 2 s watcher interval)
 /// while detection is degraded.
@@ -225,6 +253,9 @@ pub struct LinuxDetector {
     self_pid: u32,
     /// Whether this tick's focused window was one of our own.
     own_window_focused: bool,
+    /// One consent-based GNOME extension installation request per app run.
+    extension_install_state: ExtensionInstallState,
+    extension_install_child: Option<Child>,
 }
 
 impl LinuxDetector {
@@ -240,6 +271,8 @@ impl LinuxDetector {
             scanner: ProcessScanner::default(),
             self_pid: std::process::id(),
             own_window_focused: false,
+            extension_install_state: ExtensionInstallState::NotRequested,
+            extension_install_child: None,
         };
         detector.detect();
         detector
@@ -251,6 +284,15 @@ impl LinuxDetector {
         self.window_backend = window_candidates(&self.env)
             .into_iter()
             .find(|backend| backend.focused().is_ok());
+
+        if self.window_backend.is_none()
+            && self.env.wayland
+            && self.env.gnome
+            && self.extension_install_state == ExtensionInstallState::NotRequested
+        {
+            self.request_focused_window_extension();
+        }
+
         self.idle_backend = idle_candidates(&self.env)
             .into_iter()
             .find(|backend| backend.idle_ms().is_ok());
@@ -281,6 +323,7 @@ impl LinuxDetector {
                 self.window_backend,
                 self.idle_backend,
                 backends::command_available,
+                self.extension_install_state,
             ),
         });
     }
@@ -288,6 +331,9 @@ impl LinuxDetector {
     /// Call once per watcher tick; re-detects backends when needed.
     pub fn tick(&mut self) {
         self.own_window_focused = false;
+        if self.poll_extension_install() {
+            self.ticks_since_detect = REDETECT_EVERY_TICKS;
+        }
         self.ticks_since_detect = self.ticks_since_detect.saturating_add(1);
         let degraded = self.window_backend.is_none() || self.idle_backend.is_none();
         if self.unavailable_streak >= MAX_UNAVAILABLE_STREAK
@@ -295,6 +341,92 @@ impl LinuxDetector {
         {
             self.detect();
         }
+    }
+
+    /// Requests the official GNOME Extensions installation flow. GNOME displays
+    /// its own consent dialog; the app never sideloads or silently enables Shell code.
+    fn request_focused_window_extension(&mut self) {
+        if !backends::command_available("busctl") {
+            self.extension_install_state = ExtensionInstallState::Failed;
+            return;
+        }
+
+        let child = Command::new("busctl")
+            .args([
+                "--user",
+                "--json=short",
+                "call",
+                "org.gnome.Shell.Extensions",
+                "/org/gnome/Shell/Extensions",
+                "org.gnome.Shell.Extensions",
+                "InstallRemoteExtension",
+                "s",
+                FOCUSED_WINDOW_EXTENSION_UUID,
+            ])
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn();
+
+        match child {
+            Ok(child) => {
+                self.extension_install_child = Some(child);
+                self.extension_install_state = ExtensionInstallState::AwaitingConfirmation;
+                info!("Requested GNOME consent to install focused-window detection");
+            }
+            Err(error) => {
+                log::warn!("Could not request GNOME focused-window integration: {error}");
+                self.extension_install_state = ExtensionInstallState::Failed;
+            }
+        }
+    }
+
+    /// Reaps the D-Bus request after the user accepts or declines GNOME's dialog.
+    /// Returns true when detection should be retried.
+    fn poll_extension_install(&mut self) -> bool {
+        let Some(child) = self.extension_install_child.as_mut() else {
+            return false;
+        };
+
+        let finished = match child.try_wait() {
+            Ok(Some(_)) => true,
+            Ok(None) => false,
+            Err(error) => {
+                log::warn!("GNOME extension installation request failed: {error}");
+                self.extension_install_state = ExtensionInstallState::Failed;
+                self.extension_install_child = None;
+                return true;
+            }
+        };
+        if !finished {
+            return false;
+        }
+
+        let Some(child) = self.extension_install_child.take() else {
+            return false;
+        };
+        let output = match child.wait_with_output() {
+            Ok(output) => output,
+            Err(error) => {
+                log::warn!("Could not read GNOME extension installation result: {error}");
+                self.extension_install_state = ExtensionInstallState::Failed;
+                return true;
+            }
+        };
+
+        let reply = String::from_utf8_lossy(&output.stdout).to_ascii_lowercase();
+        let error = String::from_utf8_lossy(&output.stderr).to_ascii_lowercase();
+        self.extension_install_state = if output.status.success() && reply.contains("successful") {
+            ExtensionInstallState::Installed
+        } else if reply.contains("already-installed") {
+            ExtensionInstallState::AlreadyInstalled
+        } else if reply.contains("cancelled") || error.contains("cancelled") {
+            ExtensionInstallState::Declined
+        } else {
+            log::warn!("GNOME declined or failed the focused-window extension request");
+            ExtensionInstallState::Failed
+        };
+        true
     }
 
     /// Milliseconds since the last user input (0 when unknown).
