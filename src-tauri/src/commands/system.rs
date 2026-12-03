@@ -229,6 +229,8 @@ mod tests {
         assert!(is_linux_background_process("gsd-power"));
         assert!(is_linux_background_process("gnome-session-service"));
         assert!(is_linux_background_process("qtwebengineprocess"));
+        assert!(is_linux_background_process("chrome_crashpad_handler"));
+        assert!(is_linux_background_process("crashpad_handler"));
         assert!(!is_linux_background_process("firefox"));
         assert!(!is_linux_background_process("gnome-text-editor"));
         assert!(!is_linux_background_process("code"));
