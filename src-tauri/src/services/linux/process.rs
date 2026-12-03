@@ -174,11 +174,13 @@ pub fn foreground_cli_editor_descendant(
         else {
             continue;
         };
-        if pid == self_pid || entry.metadata().ok()?.uid() != my_uid {
+        if pid == self_pid || entry.metadata().map(|metadata| metadata.uid()).ok() != Some(my_uid) {
             continue;
         }
 
-        let stat = std::fs::read_to_string(format!("/proc/{pid}/stat")).ok()?;
+        let Ok(stat) = std::fs::read_to_string(format!("/proc/{pid}/stat")) else {
+            continue;
+        };
         let Some((parent_pid, process_group, tty_nr, foreground_process_group)) =
             parse_proc_stat(&stat)
         else {
@@ -402,7 +404,7 @@ mod tests {
             process_info(130, 110, 130, 34816, 120, "nvim"),
             process_info(200, 1, 200, 34816, 200, "vim"),
         ];
-        let rules = vec![rule("vim", true), rule("nvim", true)];
+        let rules = vec![rule("vim.basic", true), rule("nvim", true)];
 
         assert_eq!(
             pick_foreground_cli_editor(&processes, 100, &rules),
