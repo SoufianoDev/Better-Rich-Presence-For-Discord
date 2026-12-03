@@ -119,6 +119,7 @@ pub fn request_extension_install(uuid: &str) -> Result<Child, BackendUnavailable
             .args([
                 "--user",
                 "--json=short",
+                "--timeout=600",
                 "call",
                 "org.gnome.Shell",
                 "/org/gnome/Shell",
@@ -141,6 +142,8 @@ pub fn request_extension_install(uuid: &str) -> Result<Child, BackendUnavailable
                 "org.gnome.Shell",
                 "--object-path",
                 "/org/gnome/Shell",
+                "--timeout",
+                "600",
                 "--method",
                 "org.gnome.Shell.Extensions.InstallRemoteExtension",
                 uuid,
