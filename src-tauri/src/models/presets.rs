@@ -21,18 +21,15 @@ struct CatalogApp {
 /// Claude Code. Windows-only .exe entries are ignored.
 pub fn default_app_rules() -> Vec<AppRule> {
     let mut rules = vec![claude_code_rule(true)];
-    let catalog: Vec<CatalogApp> =
-        serde_json::from_str(include_str!("../../../apps.json"))
-            .expect("Failed to parse apps.json");
+    let catalog: Vec<CatalogApp> = serde_json::from_str(include_str!("../../../apps.json"))
+        .expect("Failed to parse apps.json");
     let mut seen = HashSet::new();
     let windows_target = cfg!(windows);
 
     for app in catalog.into_iter().filter(|app| app.category == "editor") {
         for executable in app.executables {
             let process_name = executable.trim();
-            let normalized = process_name
-                .trim_end_matches(".exe")
-                .to_ascii_lowercase();
+            let normalized = process_name.trim_end_matches(".exe").to_ascii_lowercase();
             if process_name.is_empty()
                 || (!windows_target && process_name.to_ascii_lowercase().ends_with(".exe"))
                 || !seen.insert(normalized)
