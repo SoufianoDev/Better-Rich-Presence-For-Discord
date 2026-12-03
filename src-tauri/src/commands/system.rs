@@ -140,9 +140,7 @@ fn list_processes() -> Vec<SystemProcessInfo> {
         else {
             continue;
         };
-        if is_linux_background_process(&name)
-            || is_linux_background_process_path(executable_path)
-        {
+        if is_linux_background_process(&name) || is_linux_background_process_path(executable_path) {
             continue;
         }
         processes.push(SystemProcessInfo {
