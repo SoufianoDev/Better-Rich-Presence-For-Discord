@@ -130,14 +130,19 @@ fn list_processes() -> Vec<SystemProcessInfo> {
         let Some(path) = exe_path(pid) else {
             continue;
         };
-        let Some(name) = Path::new(&path)
+        // Match the previous process-scanner behavior when an executable was
+        // replaced on disk while an older process is still running.
+        let executable_path = path.trim_end_matches(" (deleted)");
+        let Some(name) = Path::new(executable_path)
             .file_name()
             .and_then(|value| value.to_str())
             .map(str::to_lowercase)
         else {
             continue;
         };
-        if is_linux_background_process(&name) || is_linux_background_process_path(&path) {
+        if is_linux_background_process(&name)
+            || is_linux_background_process_path(executable_path)
+        {
             continue;
         }
         processes.push(SystemProcessInfo {
