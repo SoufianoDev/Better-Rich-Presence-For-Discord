@@ -141,12 +141,7 @@ fn pick_foreground_cli_editor(
                 rule_index < *best_rule || (rule_index == *best_rule && child_depth > *best_depth)
             });
             if replace_best {
-                best = Some((
-                    rule_index,
-                    child_depth,
-                    process.pid,
-                    process.name.clone(),
-                ));
+                best = Some((rule_index, child_depth, process.pid, process.name.clone()));
             }
         }
     }
@@ -162,9 +157,10 @@ pub fn foreground_cli_editor_descendant(
     rules: &[AppRule],
     self_pid: u32,
 ) -> Option<(u32, String)> {
-    if !rules.iter().any(|rule| {
-        rule.enabled && is_cli_editor(&normalize_process_name(&rule.process_name))
-    }) {
+    if !rules
+        .iter()
+        .any(|rule| rule.enabled && is_cli_editor(&normalize_process_name(&rule.process_name)))
+    {
         return None;
     }
 
