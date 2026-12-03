@@ -38,8 +38,7 @@ impl AppRegistry {
                 })
             };
             matches_executable(&app.executables)
-                || (cfg!(target_os = "linux")
-                    && matches_executable(&app.linux_executables))
+                || (cfg!(target_os = "linux") && matches_executable(&app.linux_executables))
         })
     }
 
@@ -238,7 +237,10 @@ mod tests {
             assert_eq!(app.id, "vim", "unexpected catalog entry for {executable}");
             assert_eq!(app.category, "editor");
         }
-        assert_eq!(registry.find_app("nvim").map(|app| app.id.as_str()), Some("neovim"));
+        assert_eq!(
+            registry.find_app("nvim").map(|app| app.id.as_str()),
+            Some("neovim")
+        );
     }
 
     #[test]
