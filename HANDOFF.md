@@ -29,6 +29,8 @@
 - Other existing Linux backends (Hyprland, Sway, X11 and GNOME Window Calls) remain in place. CKB/crash-handler/driver exclusions are not yet implemented; obtain exact process/window identities from affected systems before adding an exclusion list.
 - The GNOME remote install flow is based on the official GNOME Shell D-Bus API and the Focused Window D-Bus extension listed on extensions.gnome.org. The user must approve the native GNOME dialog; this cannot be bypassed safely or officially.
 
+- The Linux app-rule picker keeps its background-process filter and now excludes the CKB Next GUI/daemon, the non-user-facing `ckb-next-sinfo` helper, `ckb-next-*` helpers, legacy CKB GUI/daemon names, and processes executed from CKB animation directories. This applies to the picker suggestions, not a blanket ban on focusing CKB windows in the activity watcher.
+
 ## Security review and release blockers
 
 - Reviewed the Discord RPC path, updater configuration, Tauri capabilities, browser title handling, Claude Code localhost hook, autostart, key network/process/filesystem paths, and frontend entry points. No Discord user-token, cookie, OAuth-user-session, or self-bot flow was found in the reviewed code paths. This is a scoped review, not a guarantee that every dependency or file is vulnerability-free.
