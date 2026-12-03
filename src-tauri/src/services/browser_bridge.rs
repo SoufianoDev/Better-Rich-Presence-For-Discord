@@ -383,11 +383,7 @@ impl BrowserBridgeHandle {
 }
 
 impl BrowserBridgeHandle {
-    pub fn unavailable(
-        app_handle: AppHandle,
-        default_client_id: u64,
-        enabled: bool,
-    ) -> Self {
+    pub fn unavailable(app_handle: AppHandle, default_client_id: u64, enabled: bool) -> Self {
         Self {
             shared: Arc::new(BridgeShared {
                 enabled: AtomicBool::new(enabled),
