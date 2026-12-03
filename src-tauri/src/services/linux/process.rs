@@ -5,6 +5,7 @@ use crate::models::types::AppRule;
 use crate::services::engine::normalize_process_name;
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::path::Path;
+use std::os::unix::fs::MetadataExt;
 
 /// Lowercase file name of an executable path, without the ` (deleted)` suffix
 /// the kernel appends when the binary was replaced on disk (e.g. after an update).
