@@ -119,6 +119,10 @@ fn list_processes() -> Vec<SystemProcessInfo> {
         else {
             continue;
         };
+        // Never suggest this application itself, regardless of its packaged executable name.
+        if pid == std::process::id() {
+            continue;
+        }
         // `/proc/<pid>` is owned by the process's user.
         if entry.metadata().map(|m| m.uid()).ok() != Some(my_uid) {
             continue;
@@ -191,6 +195,7 @@ fn is_linux_background_process(name: &str) -> bool {
         "ckb-next-sinfo",
         "ckb",
         "ckb-daemon",
+        "cat",
     ];
     const PREFIXES: &[&str] = &[
         "dbus-",
@@ -245,6 +250,8 @@ mod tests {
         assert!(is_linux_background_process("ckb-next-sinfo"));
         assert!(is_linux_background_process("ckb-next-crash-handler"));
         assert!(is_linux_background_process("ckb-daemon"));
+        assert!(is_linux_background_process("cat"));
+        assert!(!is_linux_background_process("kate"));
         assert!(is_linux_background_process_path(
             "/usr/lib/ckb-next-animations/wave"
         ));
