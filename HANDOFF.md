@@ -26,10 +26,9 @@
 - GNOME Wayland first probes the existing focused-window backends. If neither is available, the app requests the official GNOME Extensions installation through the Shell D-Bus `InstallRemoteExtension` method for `focused-window-dbus@flexagoon.com`.
 - GNOME's native confirmation prompt is mandatory. The app does not sideload or silently enable Shell code. After acceptance, it polls the D-Bus request and retries backend detection. A decline is remembered for the current app run and leaves the process-rule fallback active.
 - D-Bus calls use `busctl` when available and `gdbus` as a fallback for non-systemd distributions.
-- Other existing Linux backends (Hyprland, Sway, X11 and GNOME Window Calls) remain in place. CKB/crash-handler/driver exclusions are not yet implemented; obtain exact process/window identities from affected systems before adding an exclusion list.
+- Other existing Linux backends (Hyprland, Sway, X11 and GNOME Window Calls) remain in place. The process picker filters the app's own PID and known desktop services, crash handlers and renderer helpers. Do not add device-vendor-specific exclusions based only on software installed on one developer's machine.
+- Vim and Neovim are catalog editors with title parsing support. Linux-specific Vim executable names (`gvim`, `vim.basic`, `vim.tiny`, `vim.nox`, `vim.gtk3`) are included in the app catalog and default rules, and resolve to the Vim icon/activity entry.
 - The GNOME remote install flow is based on the official GNOME Shell D-Bus API and the Focused Window D-Bus extension listed on extensions.gnome.org. The user must approve the native GNOME dialog; this cannot be bypassed safely or officially.
-
-- The Linux app-rule picker keeps its background-process filter and now excludes the CKB Next GUI/daemon, the non-user-facing `ckb-next-sinfo` helper, `ckb-next-*` helpers, legacy CKB GUI/daemon names, and processes executed from CKB animation directories. This applies to the picker suggestions, not a blanket ban on focusing CKB windows in the activity watcher.
 
 ## Security review and release blockers
 
