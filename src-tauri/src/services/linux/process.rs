@@ -283,7 +283,7 @@ pub fn pick_priority_rule(
 
 /// Lists running processes from `/proc`, caching each PID's name.
 pub fn parse_proc_stat_starttime(stat: &str) -> Option<u64> {
-    stat.rsplit_once(')')?.1.split_whitespace().nth(19)?.parse()
+    stat.rsplit_once(')')?.1.split_whitespace().nth(19)?.parse().ok()
 }
 
 fn proc_starttime(pid: u32) -> Option<u64> {
@@ -531,5 +531,15 @@ mod proc_starttime_tests {
             .join(" ");
         let stat = format!("42 (process name) S {fields} 987654");
         assert_eq!(parse_proc_stat_starttime(&stat), Some(987654));
+    }
+
+    #[test]
+    fn invalid_starttime_returns_none() {
+        let fields = (0..18)
+            .map(|i| format!("{}", i + 1))
+            .collect::<Vec<_>>()
+            .join(" ");
+        let stat = format!("42 (process name) S {fields} invalid");
+        assert_eq!(parse_proc_stat_starttime(&stat), None);
     }
 }

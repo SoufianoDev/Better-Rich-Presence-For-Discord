@@ -98,7 +98,7 @@ pub fn run() {
             // 4. Create mpsc channel
             let (tx, rx) = mpsc::channel::<EngineEvent>(100);
 
-            // 5. Use the original application unless the user selected their own ID.
+            // 5. Use the fork's built-in ID unless the user selected their own ID.
             let discord_application_id = models::types::effective_discord_application_id(
                 settings.use_custom_discord_application_id,
                 &settings.discord_application_id,
