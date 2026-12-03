@@ -1662,7 +1662,7 @@ mod tests {
             None,
         ));
         assert_eq!(data.details, "my-tool");
-        assert_eq!(data.state, "Report Q3");
+        assert_eq!(data.state, "Active");
         assert_eq!(data.large_image, crate::domain::presence::LOGO_IMAGE_URL);
 
         let untitled = build_fallback_presence(&registry, "my-tool", "", None, None, None);
@@ -1786,7 +1786,7 @@ mod tests {
         );
         assert_eq!(
             data.small_image,
-            "https://cdn.jsdelivr.net/gh/SoufianoDev/Better-Rich-Presence-For-Discord@main/public/assets/icons/rust.png"
+            "https://cdn.jsdelivr.net/gh/SoufianoDev/Better-Rich-Presence-For-Discord@v1.1.0/public/assets/icons/rust.png"
         );
         assert_eq!(data.small_text, "Rust");
 
@@ -1890,7 +1890,7 @@ mod tests {
         );
         assert_eq!(
             data.small_image,
-            "https://cdn.jsdelivr.net/gh/SoufianoDev/Better-Rich-Presence-For-Discord@main/public/assets/icons/react.png"
+            "https://cdn.jsdelivr.net/gh/SoufianoDev/Better-Rich-Presence-For-Discord@v1.1.0/public/assets/icons/react.png"
         );
         assert_eq!(data.small_text, "TypeScript");
     }
