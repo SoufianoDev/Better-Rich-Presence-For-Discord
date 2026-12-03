@@ -228,7 +228,9 @@ mod dbus_client_tests {
     fn supports_gdbus_uint64_tuple_replies() {
         let inner = "(uint64 123456,)";
         assert_eq!(
-            inner.strip_prefix('(').and_then(|v| v.strip_suffix(",)"))
+            inner
+                .strip_prefix('(')
+                .and_then(|v| v.strip_suffix(",)"))
                 .and_then(|v| v.split_whitespace().last())
                 .and_then(|v| v.parse::<u64>().ok()),
             Some(123456)
