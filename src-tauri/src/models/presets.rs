@@ -13,6 +13,8 @@ struct CatalogApp {
     name: String,
     category: String,
     executables: Vec<String>,
+    #[serde(default)]
+    linux_executables: Vec<String>,
 }
 
 /// Returns the default list of AppRules.
@@ -27,7 +29,11 @@ pub fn default_app_rules() -> Vec<AppRule> {
     let windows_target = cfg!(windows);
 
     for app in catalog.into_iter().filter(|app| app.category == "editor") {
-        for executable in app.executables {
+        let mut executables = app.executables;
+        if cfg!(target_os = "linux") {
+            executables.extend(app.linux_executables);
+        }
+        for executable in executables {
             let process_name = executable.trim();
             let normalized = process_name.trim_end_matches(".exe").to_ascii_lowercase();
             if process_name.is_empty()
@@ -132,6 +138,13 @@ mod tests {
         assert!(rules.iter().any(|r| r.process_name == "antigravity"));
         assert!(rules.iter().any(|r| r.process_name == "codium"));
         assert!(rules.iter().any(|r| r.process_name == "idea"));
+        assert!(rules.iter().any(|r| r.process_name == "vim"));
+        assert!(rules.iter().any(|r| r.process_name == "nvim"));
+        if cfg!(target_os = "linux") {
+            assert!(rules.iter().any(|r| r.process_name == "gvim"));
+            assert!(rules.iter().any(|r| r.process_name == "vim.basic"));
+            assert!(rules.iter().any(|r| r.process_name == "vim.tiny"));
+        }
         if cfg!(windows) {
             assert!(rules.iter().any(|r| r.process_name.ends_with(".exe")));
         } else {
