@@ -10,7 +10,7 @@ use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::fs;
 use std::io::{self, BufRead, BufReader, Read, Write};
-use std::net::{TcpListener, TcpStream};
+use std::net::{Shutdown, TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
@@ -760,16 +760,16 @@ pub fn run_native_host(browser: &str) -> Result<(), String> {
     .map_err(|error| error.to_string())?;
 
     let input_stream = stream.try_clone().map_err(|error| error.to_string())?;
-    let (input_done_tx, input_done_rx) = std::sync::mpsc::channel();
     thread::Builder::new()
         .name("native-messaging-stdin".into())
         .spawn(move || {
-            let result = forward_from_browser(input_stream);
-            let _ = input_done_tx.send(result);
+            if let Err(error) = forward_from_browser(input_stream) {
+                log::debug!("Native Messaging input ended: {error}");
+            }
         })
         .map_err(|error| error.to_string())?;
 
-    forward_to_browser(stream, input_done_rx);
+    forward_to_browser(stream);
     Ok(())
 }
 
@@ -802,55 +802,55 @@ fn read_native_frame(reader: &mut impl Read) -> io::Result<Option<Vec<u8>>> {
 }
 
 fn forward_from_browser(mut stream: TcpStream) -> Result<(), String> {
-    let stdin = io::stdin();
-    let mut input = stdin.lock();
-    loop {
-        match read_native_frame(&mut input) {
-            Ok(Some(payload)) => {
-                let message: Value = serde_json::from_slice(&payload)
-                    .map_err(|error| format!("Invalid browser message: {error}"))?;
-                let kind = message
-                    .get("type")
-                    .and_then(Value::as_str)
-                    .unwrap_or_default();
-                if message.get("protocolVersion").and_then(Value::as_u64) != Some(PROTOCOL_VERSION)
-                    || !matches!(
-                        kind,
-                        "hello"
-                            | "tab-state"
-                            | "target-selected"
-                            | "target-unavailable"
-                            | "activity-result"
-                    )
-                {
-                    continue;
+    let result = (|| {
+        let stdin = io::stdin();
+        let mut input = stdin.lock();
+        loop {
+            match read_native_frame(&mut input) {
+                Ok(Some(payload)) => {
+                    let message: Value = serde_json::from_slice(&payload)
+                        .map_err(|error| format!("Invalid browser message: {error}"))?;
+                    let kind = message.get("type").and_then(Value::as_str).unwrap_or_default();
+                    if message.get("protocolVersion").and_then(Value::as_u64)
+                        != Some(PROTOCOL_VERSION)
+                        || !matches!(
+                            kind,
+                            "hello"
+                                | "tab-state"
+                                | "target-selected"
+                                | "target-unavailable"
+                                | "activity-result"
+                        )
+                    {
+                        continue;
+                    }
+                    stream
+                        .write_all(&payload)
+                        .and_then(|_| stream.write_all(b"\\n"))
+                        .and_then(|_| stream.flush())
+                        .map_err(|error| error.to_string())?;
                 }
-                stream
-                    .write_all(&payload)
-                    .and_then(|_| stream.write_all(b"\n"))
-                    .and_then(|_| stream.flush())
-                    .map_err(|error| error.to_string())?;
+                Ok(None) => return Ok(()),
+                Err(error) => return Err(error.to_string()),
             }
-            Ok(None) => return Ok(()),
-            Err(error) => return Err(error.to_string()),
         }
-    }
+    })();
+
+    let _ = stream.shutdown(Shutdown::Both);
+    result
 }
 
-fn forward_to_browser(
-    stream: TcpStream,
-    input_done: std::sync::mpsc::Receiver<Result<(), String>>,
-) {
-    let _ = stream.set_read_timeout(Some(Duration::from_millis(250)));
+fn forward_to_browser(stream: TcpStream) {
     let mut reader = BufReader::new(stream);
     let stdout = io::stdout();
     let mut output = stdout.lock();
+
     loop {
         let mut line = String::new();
         match reader.read_line(&mut line) {
             Ok(0) => break,
             Ok(_) if line.len() <= MAX_MESSAGE_SIZE => {
-                let payload = line.trim_end_matches(['\r', '\n']).as_bytes();
+                let payload = line.trim_end_matches(['\\r', '\\n']).as_bytes();
                 if payload.is_empty() {
                     continue;
                 }
@@ -867,17 +867,65 @@ fn forward_to_browser(
                 }
             }
             Ok(_) => break,
-            Err(error)
-                if matches!(
-                    error.kind(),
-                    io::ErrorKind::WouldBlock | io::ErrorKind::TimedOut
-                ) =>
-            {
-                if input_done.try_recv().is_ok() {
-                    break;
-                }
-            }
             Err(_) => break,
         }
     }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::io::Cursor;
+
+    #[test]
+    fn reads_a_length_prefixed_native_message() {
+        let payload = br#"{"protocolVersion":1,"type":"hello"}"#;
+        let mut frame = (payload.len() as u32).to_le_bytes().to_vec();
+        frame.extend_from_slice(payload);
+
+        let mut reader = Cursor::new(frame);
+        assert_eq!(read_native_frame(&mut reader).unwrap(), Some(payload.to_vec()));
+    }
+
+    #[test]
+    fn rejects_zero_length_native_message() {
+        let mut reader = Cursor::new(0u32.to_le_bytes().to_vec());
+        assert_eq!(
+            read_native_frame(&mut reader).unwrap_err().kind(),
+            io::ErrorKind::InvalidData
+        );
+    }
+
+    #[test]
+    fn rejects_oversized_native_message() {
+        let mut reader = Cursor::new(((MAX_MESSAGE_SIZE + 1) as u32).to_le_bytes().to_vec());
+        assert_eq!(
+            read_native_frame(&mut reader).unwrap_err().kind(),
+            io::ErrorKind::InvalidData
+        );
+    }
+
+    #[test]
+    fn native_host_manifests_only_allow_the_extension_ids() {
+        let executable = Path::new("/opt/better-rich-presence");
+
+        let chromium = chromium_manifest(executable);
+        assert_eq!(
+            chromium["allowed_origins"][0],
+            format!("chrome-extension://{CHROMIUM_EXTENSION_ID}/")
+        );
+        assert!(chromium.get("args").is_none());
+
+        let firefox = firefox_manifest(executable);
+        assert_eq!(firefox["allowed_extensions"][0], FIREFOX_EXTENSION_ID);
+        assert!(firefox.get("args").is_none());
+    }
+
+    #[test]
+    fn generated_install_token_is_256_bits_of_hex() {
+        let token = generate_token().unwrap();
+        assert_eq!(token.len(), 64);
+        assert!(token.bytes().all(|byte| byte.is_ascii_hexdigit()));
+    }
+
 }
