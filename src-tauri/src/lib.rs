@@ -67,8 +67,12 @@ pub fn run() {
 
             // Proactively merge any missing default rules into the user's rules
             for default_rule in models::presets::default_app_rules() {
-                if !app_rules.iter().any(|r| {
-                    r.process_name.to_lowercase() == default_rule.process_name.to_lowercase()
+                let default_process_name = default_rule.process_name.trim_end_matches(".exe");
+                if !app_rules.iter().any(|rule| {
+                    rule.process_name
+                        .trim()
+                        .trim_end_matches(".exe")
+                        .eq_ignore_ascii_case(default_process_name)
                 }) {
                     app_rules.push(default_rule);
                     modified = true;
