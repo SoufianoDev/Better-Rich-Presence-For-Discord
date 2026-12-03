@@ -140,7 +140,7 @@ fn list_processes() -> Vec<SystemProcessInfo> {
         else {
             continue;
         };
-        if is_linux_background_process(&name) || is_linux_background_process_path(executable_path) {
+        if is_linux_background_process(&name) {
             continue;
         }
         processes.push(SystemProcessInfo {
@@ -193,12 +193,6 @@ fn is_linux_background_process(name: &str) -> bool {
         "chrome_crashpad_handler",
         "crashpad_handler",
         "qtwebengineprocess",
-        "ckb-next",
-        "ckb-next-daemon",
-        "ckb-next-sinfo",
-        "ckb",
-        "ckb-daemon",
-        "cat",
     ];
     const PREFIXES: &[&str] = &[
         "dbus-",
@@ -220,21 +214,8 @@ fn is_linux_background_process(name: &str) -> bool {
         "gdm-",
         "gnome-session",
         "gcr-",
-        "ckb-next-",
     ];
     EXACT.contains(&name) || PREFIXES.iter().any(|prefix| name.starts_with(prefix))
-}
-
-/// CKB Next animation workers are installed under a dedicated library directory.
-/// Filter by path, not executable basename, because names such as "wave" are generic.
-#[cfg(target_os = "linux")]
-fn is_linux_background_process_path(path: &str) -> bool {
-    Path::new(path).components().any(|component| {
-        matches!(
-            component.as_os_str().to_str(),
-            Some("ckb-next-animations" | "ckb-animations")
-        )
-    })
 }
 
 #[cfg(all(test, target_os = "linux"))]
@@ -248,20 +229,6 @@ mod tests {
         assert!(is_linux_background_process("gsd-power"));
         assert!(is_linux_background_process("gnome-session-service"));
         assert!(is_linux_background_process("qtwebengineprocess"));
-        assert!(is_linux_background_process("ckb-next"));
-        assert!(is_linux_background_process("ckb-next-daemon"));
-        assert!(is_linux_background_process("ckb-next-sinfo"));
-        assert!(is_linux_background_process("ckb-next-crash-handler"));
-        assert!(is_linux_background_process("ckb-daemon"));
-        assert!(is_linux_background_process("cat"));
-        assert!(!is_linux_background_process("kate"));
-        assert!(is_linux_background_process_path(
-            "/usr/lib/ckb-next-animations/wave"
-        ));
-        assert!(is_linux_background_process_path(
-            "/usr/local/lib/ckb-animations/pipe"
-        ));
-        assert!(!is_linux_background_process_path("/usr/bin/wave"));
         assert!(!is_linux_background_process("firefox"));
         assert!(!is_linux_background_process("gnome-text-editor"));
         assert!(!is_linux_background_process("code"));
