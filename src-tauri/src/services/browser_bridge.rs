@@ -850,7 +850,7 @@ fn forward_to_browser(stream: TcpStream) {
         match reader.read_line(&mut line) {
             Ok(0) => break,
             Ok(_) if line.len() <= MAX_MESSAGE_SIZE => {
-                let payload = line.trim_end_matches(['\\r', '\\n']).as_bytes();
+                let payload = line.trim_end_matches(['\r', '\n']).as_bytes();
                 if payload.is_empty() {
                     continue;
                 }
