@@ -110,7 +110,9 @@ pub fn run() {
             let browser_executable = std::env::var_os("APPIMAGE")
                 .map(std::path::PathBuf::from)
                 .or_else(|| std::env::current_exe().ok())
-                .ok_or_else(|| std::io::Error::other("Could not resolve the application executable"))?;
+                .ok_or_else(|| {
+                    std::io::Error::other("Could not resolve the application executable")
+                })?;
             let browser_bridge = services::browser_bridge::start(
                 browser_config_dir,
                 browser_executable,

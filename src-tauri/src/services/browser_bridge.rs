@@ -82,7 +82,9 @@ impl BrowserBridgeHandle {
     }
 
     pub fn set_default_client_id(&self, client_id: u64) {
-        self.shared.default_client_id.store(client_id, Ordering::Release);
+        self.shared
+            .default_client_id
+            .store(client_id, Ordering::Release);
     }
 
     pub fn is_enabled(&self) -> bool {
@@ -136,7 +138,11 @@ impl BrowserBridgeHandle {
 
     pub fn set_activity(&self, client_id: u64, data: &PresenceData) -> bool {
         let configured_id = self.shared.default_client_id.load(Ordering::Acquire);
-        let application_id = if client_id == 0 { configured_id } else { client_id };
+        let application_id = if client_id == 0 {
+            configured_id
+        } else {
+            client_id
+        };
         if application_id == 0 {
             log::warn!("Browser Mode cannot publish: no Discord Application ID is configured");
             return false;
@@ -248,7 +254,10 @@ impl BrowserBridgeHandle {
     }
 
     fn emit_status(&self) {
-        let _ = self.shared.app_handle.emit("browser-bridge-status", self.status());
+        let _ = self
+            .shared
+            .app_handle
+            .emit("browser-bridge-status", self.status());
     }
 
     fn handle_message(&self, browser: &str, message: Value) {
@@ -300,10 +309,9 @@ impl BrowserBridgeHandle {
                         targets.remove(browser);
                     }
                     if let Ok(mut active) = self.shared.active_target.lock() {
-                        if active
-                            .as_ref()
-                            .is_some_and(|target| target.browser == browser && Some(target.tab_id) == previous_tab_id)
-                        {
+                        if active.as_ref().is_some_and(|target| {
+                            target.browser == browser && Some(target.tab_id) == previous_tab_id
+                        }) {
                             was_active = true;
                             replacement = targets
                                 .values()
@@ -323,10 +331,7 @@ impl BrowserBridgeHandle {
                 self.emit_status();
             }
             Some("activity-result") | Some("tab-state") => {
-                let _ = self
-                    .shared
-                    .app_handle
-                    .emit("browser-bridge-event", message);
+                let _ = self.shared.app_handle.emit("browser-bridge-event", message);
             }
             _ => {}
         }
@@ -349,7 +354,10 @@ impl BrowserBridgeHandle {
         if let Ok(mut targets) = self.shared.browser_targets.lock() {
             let disconnected_target = targets.remove(browser);
             if let Ok(mut active) = self.shared.active_target.lock() {
-                if active.as_ref().is_some_and(|target| target.browser == browser) {
+                if active
+                    .as_ref()
+                    .is_some_and(|target| target.browser == browser)
+                {
                     was_active = true;
                     let label = disconnected_target
                         .as_ref()
@@ -374,7 +382,12 @@ impl BrowserBridgeHandle {
     }
 }
 
-    pub fn unavailable(app_handle: AppHandle, default_client_id: u64, enabled: bool) -> Self {
+impl BrowserBridgeHandle {
+    pub fn unavailable(
+        app_handle: AppHandle,
+        default_client_id: u64,
+        enabled: bool,
+    ) -> Self {
         Self {
             shared: Arc::new(BridgeShared {
                 enabled: AtomicBool::new(enabled),
@@ -389,6 +402,7 @@ impl BrowserBridgeHandle {
             }),
         }
     }
+}
 
 /// Starts the authenticated loopback server and registers Native Messaging
 /// manifests for the supported browsers found on this machine.
@@ -401,9 +415,15 @@ pub fn start(
 ) -> Result<BrowserBridgeHandle, String> {
     fs::create_dir_all(&config_dir).map_err(|error| error.to_string())?;
     let listener = TcpListener::bind(("127.0.0.1", 0)).map_err(|error| error.to_string())?;
-    let port = listener.local_addr().map_err(|error| error.to_string())?.port();
+    let port = listener
+        .local_addr()
+        .map_err(|error| error.to_string())?
+        .port();
     let token = generate_token()?;
-    let config = HostConfig { port, token: token.clone() };
+    let config = HostConfig {
+        port,
+        token: token.clone(),
+    };
     let config_path = config_dir.join(CONFIG_FILE);
     write_private_json(&config_path, &config)?;
 
@@ -452,7 +472,9 @@ fn handle_client(stream: TcpStream, expected_token: String, handle: BrowserBridg
         }
     };
     let mut writer = stream;
-    let _ = reader.get_ref().set_read_timeout(Some(Duration::from_secs(8)));
+    let _ = reader
+        .get_ref()
+        .set_read_timeout(Some(Duration::from_secs(8)));
 
     let mut auth_line = String::new();
     if reader.read_line(&mut auth_line).is_err() || auth_line.len() > 8192 {
@@ -478,7 +500,11 @@ fn handle_client(stream: TcpStream, expected_token: String, handle: BrowserBridg
         .filter(|name| matches!(*name, "chrome" | "edge" | "brave" | "vivaldi" | "firefox"))
         .unwrap_or("unknown")
         .to_string();
-    let generation = handle.shared.connected_generation.fetch_add(1, Ordering::AcqRel) + 1;
+    let generation = handle
+        .shared
+        .connected_generation
+        .fetch_add(1, Ordering::AcqRel)
+        + 1;
     let writer_clone = match writer.try_clone() {
         Ok(stream) => stream,
         Err(_) => return,

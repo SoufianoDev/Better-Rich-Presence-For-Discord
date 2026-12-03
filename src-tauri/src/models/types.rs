@@ -674,7 +674,8 @@ impl AppState {
 
             self.discord_handle.set_default_client_id(application_id);
             if browser_mode_changed {
-                self.discord_handle.set_browser_mode(settings.browser_mode_enabled);
+                self.discord_handle
+                    .set_browser_mode(settings.browser_mode_enabled);
             }
 
             let store = self
