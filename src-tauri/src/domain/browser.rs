@@ -265,9 +265,39 @@ pub fn extract_browser_subject(app_name: &str, window_title: &str) -> Option<Str
     Some(subject.to_string())
 }
 
+/// Detects Discord Web from the active browser window title without retaining or
+/// publishing server, channel, or conversation names.
+pub fn is_discord_web_title(app_name: &str, window_title: &str) -> bool {
+    let title = window_title.trim();
+    if title.eq_ignore_ascii_case("discord") {
+        return true;
+    }
+
+    let subject = extract_browser_subject(app_name, title).unwrap_or_else(|| title.to_string());
+    [title, subject.as_str()].iter().any(|candidate| {
+        candidate
+            .split(|ch| matches!(ch, '|' | '—' | '–' | '-'))
+            .map(str::trim)
+            .any(|part| part.eq_ignore_ascii_case("discord"))
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn discord_web_is_detected_without_exposing_channel_names() {
+        assert!(is_discord_web_title(
+            "Google Chrome",
+            "general | Example Server | Discord - Google Chrome"
+        ));
+        assert!(is_discord_web_title("Firefox", "Discord"));
+        assert!(!is_discord_web_title(
+            "Google Chrome",
+            "A guide to Discord - Google Chrome"
+        ));
+    }
 
     #[test]
     fn helium_running_as_chrome_is_disambiguated_by_title_and_path() {

@@ -79,10 +79,15 @@ pub fn format_app_presence(category: &str, app_name: &str, window_title: &str) -
                 format!("Editing {}", file_name)
             }
         }
-        "browser" => match crate::domain::browser::extract_browser_subject(app_name, title) {
-            Some(page) => format!("Browsing {}", page),
-            None => "Browsing the web".to_string(),
-        },
+        "browser" => {
+            if crate::domain::browser::is_discord_web_title(app_name, title) {
+                "Using Discord Web".to_string()
+            } else {
+                // Browser tab titles can contain private document, account, and
+                // conversation names. Keep browser activity generic by default.
+                "Browsing the web".to_string()
+            }
+        }
         "communication" => "Chatting / In a call".to_string(),
         "productivity" if has_subject => format!("Working on {}", subject),
         "productivity" => "Working".to_string(),
@@ -103,14 +108,14 @@ mod tests {
     use super::*;
 
     #[test]
-    fn browser_names_the_page() {
+    fn browser_titles_are_not_shared() {
         assert_eq!(
             format_app_presence("browser", "Firefox", "GitHub - Mozilla Firefox"),
-            "Browsing GitHub"
+            "Browsing the web"
         );
         assert_eq!(
             format_app_presence("browser", "Zen Browser", "Docs — Zen Browser"),
-            "Browsing Docs"
+            "Browsing the web"
         );
         assert_eq!(
             format_app_presence("browser", "Helium Browser", "New Tab - Helium"),
@@ -123,6 +128,18 @@ mod tests {
         assert_eq!(
             format_app_presence("browser", "Firefox", ""),
             "Browsing the web"
+        );
+    }
+
+    #[test]
+    fn discord_web_has_a_generic_presence_label() {
+        assert_eq!(
+            format_app_presence(
+                "browser",
+                "Google Chrome",
+                "general | Private Server | Discord - Google Chrome"
+            ),
+            "Using Discord Web"
         );
     }
 

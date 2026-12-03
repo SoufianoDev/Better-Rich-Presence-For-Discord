@@ -4,7 +4,7 @@
 use std::path::Path;
 
 const LANGUAGE_ICON_BASE: &str =
-    "https://raw.githubusercontent.com/Joao-Camilo-Mallmann/Better-Rich-Presence-For-Discord/refs/heads/main/public/assets/icons/";
+    "https://raw.githubusercontent.com/SoufianoDev/Better-Rich-Presence-For-Discord/refs/heads/main/public/assets/icons/";
 
 /// Display name and `public/assets/icons/<icon>.png` slug for a detected language.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -347,7 +347,7 @@ mod tests {
     fn language_icon_url_uses_raw_github_icons_path() {
         assert_eq!(
             language_icon_url("rust"),
-            "https://raw.githubusercontent.com/Joao-Camilo-Mallmann/Better-Rich-Presence-For-Discord/refs/heads/main/public/assets/icons/rust.png"
+            "https://raw.githubusercontent.com/SoufianoDev/Better-Rich-Presence-For-Discord/refs/heads/main/public/assets/icons/rust.png"
         );
     }
 }

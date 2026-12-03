@@ -1,0 +1,41 @@
+# HANDOFF
+
+## Current branch
+
+- Repository: `SoufianoDev/Better-Rich-Presence-For-Discord`
+- Working branch: `work/security-browser-foundation`
+- The `main` branch has not been modified or merged.
+- This is a fork of the MIT-licensed Better Rich Presence project by João Camilo Mallmann. Keep the upstream MIT copyright and license notice.
+
+## Implemented
+
+- Browser activity uses the existing foreground-window watcher and browser window title. It recognizes Discord Web and publishes the generic label `Using Discord Web`; all other browser pages publish `Browsing the web`. Browser titles are redacted from local logs.
+- No browser extension, Native Messaging host, remote-debugging port, CDP, WebDriver BiDi, or background-tab enumeration is used. Only the focused window is observed, so multiple browsers and tabs do not create duplicate presences or additional polling loops.
+- Discord RPC continues through local Discord Desktop IPC using `discord-presence`.
+- Removed the undocumented Discord REST application-metadata lookup.
+- The upstream Application ID was removed from the bundled catalog and Rust defaults. Users must enter an Application ID for an application they own. It is held in process memory only, cleared before settings are persisted, and never logged.
+- The RPC thread stays idle until a user-provided Application ID is configured.
+- Browser page titles and Claude chat titles are hidden by default.
+- The fork has its own Tauri application identifier and updater feed. Automatic update checks are disabled by default.
+
+## Security review and release blockers
+
+- Reviewed the Discord RPC path, updater configuration, Tauri capabilities, browser title handling, Claude Code localhost hook, autostart, key network/process/filesystem paths, and frontend entry points. No Discord user-token, cookie, OAuth-user-session, or self-bot flow was found in the reviewed code paths. This is a scoped review, not a guarantee that every dependency or file is vulnerability-free.
+- The Claude Code HTTP hook binds to `127.0.0.1`, requires JSON, and rejects requests with an `Origin` header. It still has no per-install authentication token; another local process running as the same user can spoof events.
+- The updater public key is still inherited from upstream. Do not publish signed releases until a fork-owned key is configured and verified end to end.
+- `RELEASE_BLOCKED.md` is intentional. The release workflow fails while it exists.
+- Upstream [Issue #5](https://github.com/Joao-Camilo-Mallmann/Better-Rich-Presence-For-Discord/issues/5) about the original hard-coded Application ID remains unanswered. Do not claim Discord has approved this fork or guarantee that account enforcement is impossible.
+
+## Validation
+
+Run the combined checks once after the final source changes:
+
+```sh
+bun install --frozen-lockfile
+bun run build
+cd src-tauri
+cargo fmt --all --check
+cargo test --locked
+```
+
+The GitHub Actions workflow `.github/workflows/verify.yml` runs the frontend build and Rust checks on this branch.

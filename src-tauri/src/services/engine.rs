@@ -24,31 +24,6 @@ use tauri::Emitter;
 use tokio::sync::mpsc;
 use tokio::time::{sleep, Duration, Instant};
 
-async fn fetch_discord_app_details(client_id: u64) -> Option<(String, String)> {
-    let url = format!(
-        "https://discord.com/api/v9/oauth2/applications/{}/rpc",
-        client_id
-    );
-    let client = reqwest::Client::builder()
-        .user_agent("Better-Rich-Presence/0.1.0")
-        .timeout(Duration::from_secs(3))
-        .build()
-        .ok()?;
-    let response = client.get(&url).send().await.ok()?;
-    if response.status().is_success() {
-        #[derive(serde::Deserialize)]
-        struct DiscordAppResponse {
-            name: String,
-            #[serde(default)]
-            icon: String,
-        }
-        let app: DiscordAppResponse = response.json().await.ok()?;
-        Some((app.name, app.icon))
-    } else {
-        None
-    }
-}
-
 #[derive(Debug, Clone)]
 struct WindowSnapshot {
     process_name: String,
@@ -896,38 +871,11 @@ impl PresenceEngine {
 
     async fn resolve_discord_details(
         &mut self,
-        client_id: u64,
+        _client_id: u64,
     ) -> (Option<String>, Option<String>) {
-        if client_id == DEFAULT_CLIENT_ID {
-            return (None, None);
-        }
-
-        if !self.client_cache.contains_key(&client_id) {
-            if let Some((name, icon_hash)) = fetch_discord_app_details(client_id).await {
-                self.client_cache.insert(client_id, (name, icon_hash));
-            } else {
-                self.client_cache
-                    .insert(client_id, (String::new(), String::new()));
-            }
-        }
-
-        let cached_details = self.client_cache.get(&client_id);
-        let mut discord_icon = None;
-        let mut discord_name = None;
-
-        if let Some((name, icon_hash)) = cached_details {
-            if !name.is_empty() {
-                discord_name = Some(name.clone());
-            }
-            if !icon_hash.is_empty() {
-                discord_icon = Some(format!(
-                    "https://cdn.discordapp.com/app-icons/{}/{}.png?size=128",
-                    client_id, icon_hash
-                ));
-            }
-        }
-
-        (discord_name, discord_icon)
+        // Do not call undocumented Discord REST endpoints for application metadata.
+        // Rich Presence is published through the local Discord IPC connection only.
+        (None, None)
     }
 
     /// Makes a presence match what Discord will show: the large image becomes a
@@ -992,6 +940,18 @@ impl PresenceEngine {
     }
 
     async fn commit_presence(&mut self, client_id: u64, mut new_data: PresenceData, sharing: bool) {
+        let client_id = if client_id == DEFAULT_CLIENT_ID {
+            self.app_state
+                .get_settings()
+                .await
+                .discord_application_id
+                .trim()
+                .parse::<u64>()
+                .unwrap_or(DEFAULT_CLIENT_ID)
+        } else {
+            client_id
+        };
+
         if client_id == self.current_client_id
             && same_visible_content(&new_data, &self.current_data)
         {
@@ -1493,7 +1453,7 @@ mod tests {
             Some(app.name.clone()),
         ));
         assert_eq!(data.details, "Helium Browser");
-        assert_eq!(data.state, "Browsing GitHub");
+        assert_eq!(data.state, "Browsing the web");
         assert!(
             data.large_image.ends_with("/helium.png"),
             "{}",
@@ -1571,7 +1531,7 @@ mod tests {
         ));
         assert_eq!(data.activity_name, "Better Rich Presence");
         assert_eq!(data.details, "Firefox");
-        assert_eq!(data.state, "Browsing GitHub");
+        assert_eq!(data.state, "Browsing the web");
         assert_eq!(data.large_text, "Firefox");
         assert!(
             data.large_image.starts_with("https://cdn.jsdelivr.net/")
@@ -1717,7 +1677,7 @@ mod tests {
         );
         assert_eq!(
             data.small_image,
-            "https://cdn.jsdelivr.net/gh/Joao-Camilo-Mallmann/Better-Rich-Presence-For-Discord@main/public/assets/icons/rust.png"
+            "https://cdn.jsdelivr.net/gh/SoufianoDev/Better-Rich-Presence-For-Discord@main/public/assets/icons/rust.png"
         );
         assert_eq!(data.small_text, "Rust");
 
@@ -1821,7 +1781,7 @@ mod tests {
         );
         assert_eq!(
             data.small_image,
-            "https://cdn.jsdelivr.net/gh/Joao-Camilo-Mallmann/Better-Rich-Presence-For-Discord@main/public/assets/icons/react.png"
+            "https://cdn.jsdelivr.net/gh/SoufianoDev/Better-Rich-Presence-For-Discord@main/public/assets/icons/react.png"
         );
         assert_eq!(data.small_text, "TypeScript");
     }

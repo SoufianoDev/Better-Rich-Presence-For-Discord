@@ -7,8 +7,8 @@
 
 use serde::{Deserialize, Serialize};
 
-/// The default Discord Application ID for Better Rich Presence.
-pub const DEFAULT_CLIENT_ID: u64 = 1517170930764480552;
+/// Sentinel used when the user has not configured a Discord Application ID.
+pub const DEFAULT_CLIENT_ID: u64 = 0;
 
 // ---------------------------------------------------------------------------
 // PresenceState — lifecycle state of the connection & engine
@@ -320,16 +320,19 @@ fn default_claude_code_timeout_minutes() -> u32 {
 }
 
 fn default_claude_code_show_chat_title() -> bool {
-    true
+    false
 }
 
 fn default_update_check_enabled() -> bool {
-    true
+    false
 }
 
 /// User-configurable application settings, persisted via `tauri-plugin-store`.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Settings {
+    /// User-owned Discord Application ID, held in memory for this session and never persisted.
+    #[serde(default)]
+    pub discord_application_id: String,
     /// Whether idle detection is enabled.
     pub idle_enabled: bool,
     /// Minutes of inactivity before switching to Idle presence.
@@ -366,6 +369,7 @@ pub struct Settings {
 impl Default for Settings {
     fn default() -> Self {
         Self {
+            discord_application_id: String::new(),
             idle_enabled: true,
             idle_threshold_minutes: 5,
             idle_message: String::from("Away"),
@@ -472,13 +476,18 @@ impl AppState {
             }
         }
 
+        let current_client_id = settings
+            .discord_application_id
+            .trim()
+            .parse::<u64>()
+            .unwrap_or(DEFAULT_CLIENT_ID);
         let inner = AppStateInner {
             app_rules,
             current_presence: None,
             presence_state: PresenceState::Disconnected,
             connection_info: ConnectionInfo::default(),
             settings,
-            current_client_id: DEFAULT_CLIENT_ID,
+            current_client_id,
             discord_user: None,
             claude_code_status,
         };
@@ -576,20 +585,67 @@ impl AppState {
     }
 
     pub async fn update_settings(&self, settings: Settings) -> Result<(), AppError> {
+        let raw_application_id = settings.discord_application_id.trim();
+        let parsed_application_id = if raw_application_id.is_empty() {
+            DEFAULT_CLIENT_ID
+        } else if (17..=20).contains(&raw_application_id.len())
+            && raw_application_id.bytes().all(|byte| byte.is_ascii_digit())
+        {
+            raw_application_id
+                .parse::<u64>()
+                .ok()
+                .filter(|id| *id != DEFAULT_CLIENT_ID)
+                .ok_or_else(|| AppError::System("Invalid Discord Application ID".into()))?
+        } else {
+            return Err(AppError::System("Invalid Discord Application ID".into()));
+        };
+
         {
             let mut inner = self.inner.write().await;
             let was_enabled = inner.settings.global_enabled;
-            inner.settings = settings.clone();
+            let old_application_id = inner
+                .settings
+                .discord_application_id
+                .trim()
+                .parse::<u64>()
+                .unwrap_or(DEFAULT_CLIENT_ID);
+            let client_id_changed = old_application_id != parsed_application_id;
+            let active_uses_default_id = inner.current_client_id == old_application_id
+                || inner.current_client_id == DEFAULT_CLIENT_ID;
+            inner.settings = Settings {
+                discord_application_id: raw_application_id.to_string(),
+                ..settings.clone()
+            };
+            if client_id_changed && active_uses_default_id {
+                inner.current_client_id = parsed_application_id;
+            }
 
             let store = self
                 .app_handle
                 .store("settings.json")
                 .map_err(|e| AppError::Store(e.to_string()))?;
-            store.set("config", serde_json::to_value(&settings)?);
+            let mut persistable_settings = inner.settings.clone();
+            persistable_settings.discord_application_id.clear();
+            store.set("config", serde_json::to_value(&persistable_settings)?);
             store.save().map_err(|e| AppError::Store(e.to_string()))?;
 
-            if was_enabled && !settings.global_enabled {
+            if client_id_changed
+                && active_uses_default_id
+                && parsed_application_id == DEFAULT_CLIENT_ID
+            {
+                self.discord_handle.send(EngineCommand::SetActivity {
+                    client_id: DEFAULT_CLIENT_ID,
+                    data: inner.current_presence.clone().unwrap_or_default(),
+                });
+            } else if was_enabled && !settings.global_enabled {
                 self.discord_handle.send(EngineCommand::ClearActivity);
+            } else if client_id_changed && active_uses_default_id && settings.global_enabled {
+                if let Some(presence) = &inner.current_presence {
+                    self.discord_handle.send(EngineCommand::SetActivity {
+                        client_id: parsed_application_id,
+                        data: presence.clone(),
+                    });
+                }
             } else if !was_enabled && settings.global_enabled {
                 if let Some(presence) = &inner.current_presence {
                     self.discord_handle.send(EngineCommand::SetActivity {
@@ -664,6 +720,16 @@ impl AppState {
 
     pub async fn update_presence_data(&self, client_id: u64, new_data: PresenceData) -> bool {
         let mut inner = self.inner.write().await;
+        let client_id = if client_id == DEFAULT_CLIENT_ID {
+            inner
+                .settings
+                .discord_application_id
+                .trim()
+                .parse::<u64>()
+                .unwrap_or(DEFAULT_CLIENT_ID)
+        } else {
+            client_id
+        };
         let mut changed = false;
 
         if inner.current_presence.as_ref() != Some(&new_data)
@@ -767,6 +833,7 @@ mod tests {
             parsed.claude_code_timeout_minutes,
             crate::domain::claude_code::DEFAULT_CLAUDE_CODE_TIMEOUT_MINUTES
         );
-        assert!(parsed.claude_code_show_chat_title);
+        assert!(!parsed.claude_code_show_chat_title);
+        assert!(parsed.discord_application_id.is_empty());
     }
 }

@@ -8,13 +8,13 @@ pub const DEFAULT_ACTIVITY_NAME: &str = "Better Rich Presence";
 /// The shared Discord application has no uploaded art assets, so every image
 /// sent to it must be a URL. This is the fallback when no app icon is known.
 pub const LOGO_IMAGE_URL: &str =
-    "https://cdn.jsdelivr.net/gh/Joao-Camilo-Mallmann/Better-Rich-Presence-For-Discord@main/public/logo-256.png";
+    "https://cdn.jsdelivr.net/gh/SoufianoDev/Better-Rich-Presence-For-Discord@main/public/logo-256.png";
 
 const JSDELIVR_BASE: &str =
-    "cdn.jsdelivr.net/gh/Joao-Camilo-Mallmann/Better-Rich-Presence-For-Discord@main/";
+    "cdn.jsdelivr.net/gh/SoufianoDev/Better-Rich-Presence-For-Discord@main/";
 const RAW_GITHUB_BASES: [&str; 2] = [
-    "raw.githubusercontent.com/Joao-Camilo-Mallmann/Better-Rich-Presence-For-Discord/refs/heads/main/",
-    "raw.githubusercontent.com/Joao-Camilo-Mallmann/Better-Rich-Presence-For-Discord/main/",
+    "raw.githubusercontent.com/SoufianoDev/Better-Rich-Presence-For-Discord/refs/heads/main/",
+    "raw.githubusercontent.com/SoufianoDev/Better-Rich-Presence-For-Discord/main/",
 ];
 
 /// Rule details that older versions saved as "no details given".
@@ -260,7 +260,7 @@ mod tests {
         match id {
             "firefox" => Some("https://example.com/firefox.png".to_string()),
             "cursor" => Some(
-                "https://raw.githubusercontent.com/Joao-Camilo-Mallmann/Better-Rich-Presence-For-Discord/refs/heads/main/public/assets/icons/cursor.png"
+                "https://raw.githubusercontent.com/SoufianoDev/Better-Rich-Presence-For-Discord/refs/heads/main/public/assets/icons/cursor.png"
                     .to_string(),
             ),
             _ => None,
@@ -269,8 +269,8 @@ mod tests {
 
     #[test]
     fn image_url_rewrites_raw_github_to_jsdelivr() {
-        let input = "https://raw.githubusercontent.com/Joao-Camilo-Mallmann/Better-Rich-Presence-For-Discord/main/public/assets/icons/simple-icons-zenbrowser.png";
-        let expected = "https://cdn.jsdelivr.net/gh/Joao-Camilo-Mallmann/Better-Rich-Presence-For-Discord@main/public/assets/icons/simple-icons-zenbrowser.png";
+        let input = "https://raw.githubusercontent.com/SoufianoDev/Better-Rich-Presence-For-Discord/main/public/assets/icons/simple-icons-zenbrowser.png";
+        let expected = "https://cdn.jsdelivr.net/gh/SoufianoDev/Better-Rich-Presence-For-Discord@main/public/assets/icons/simple-icons-zenbrowser.png";
         assert_eq!(discord_image_url(input), expected);
     }
 
@@ -315,7 +315,7 @@ mod tests {
         );
         assert_eq!(
             resolve_large_image("cursor", true, catalog),
-            "https://cdn.jsdelivr.net/gh/Joao-Camilo-Mallmann/Better-Rich-Presence-For-Discord@main/public/assets/icons/cursor.png"
+            "https://cdn.jsdelivr.net/gh/SoufianoDev/Better-Rich-Presence-For-Discord@main/public/assets/icons/cursor.png"
         );
     }
 
@@ -385,10 +385,10 @@ mod tests {
 
     #[test]
     fn small_image_rewrites_urls_and_resolves_catalog_ids() {
-        let raw_rust = "https://raw.githubusercontent.com/Joao-Camilo-Mallmann/Better-Rich-Presence-For-Discord/refs/heads/main/public/assets/icons/rust.png";
+        let raw_rust = "https://raw.githubusercontent.com/SoufianoDev/Better-Rich-Presence-For-Discord/refs/heads/main/public/assets/icons/rust.png";
         assert_eq!(
             resolve_small_image(raw_rust, true, catalog),
-            "https://cdn.jsdelivr.net/gh/Joao-Camilo-Mallmann/Better-Rich-Presence-For-Discord@main/public/assets/icons/rust.png"
+            "https://cdn.jsdelivr.net/gh/SoufianoDev/Better-Rich-Presence-For-Discord@main/public/assets/icons/rust.png"
         );
         assert_eq!(
             resolve_small_image("firefox", true, catalog),
@@ -396,7 +396,7 @@ mod tests {
         );
         assert_eq!(
             resolve_small_image("cursor", true, catalog),
-            "https://cdn.jsdelivr.net/gh/Joao-Camilo-Mallmann/Better-Rich-Presence-For-Discord@main/public/assets/icons/cursor.png"
+            "https://cdn.jsdelivr.net/gh/SoufianoDev/Better-Rich-Presence-For-Discord@main/public/assets/icons/cursor.png"
         );
     }
 

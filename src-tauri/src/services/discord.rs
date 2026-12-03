@@ -32,9 +32,6 @@ use std::sync::Arc;
 use std::thread;
 use std::time::{Duration, Instant};
 
-/// Discord Application ID constant imported from types.
-const DISCORD_APP_ID: u64 = DEFAULT_CLIENT_ID;
-
 /// Safety-net interval for restarting a disconnected client whose internal
 /// retry loop may have exited (e.g. on a stale socket `ConnectionRefused`).
 const FORCED_RESTART_INTERVAL: Duration = Duration::from_secs(60);
@@ -145,7 +142,7 @@ impl DiscordManager {
     /// `EngineCommand`s, and restarts the client (shutting down the previous
     /// one first) after a lost connection, on a Client ID switch, or on the
     /// 60-second safety-net interval while disconnected.
-    pub fn new(app_handle: tauri::AppHandle) -> (Self, DiscordHandle) {
+    pub fn new(app_handle: tauri::AppHandle, initial_client_id: u64) -> (Self, DiscordHandle) {
         let (tx, rx): (Sender<EngineCommand>, Receiver<EngineCommand>) = std::sync::mpsc::channel();
         let state = Arc::new(ConnectionState::default());
         let state_clone = Arc::clone(&state);
@@ -153,7 +150,7 @@ impl DiscordManager {
         let handle = thread::Builder::new()
             .name("discord-rpc".into())
             .spawn(move || {
-                Self::rpc_thread_main(rx, state_clone, app_handle);
+                Self::rpc_thread_main(rx, state_clone, app_handle, initial_client_id);
             })
             .expect("Failed to spawn Discord RPC thread");
 
@@ -168,7 +165,6 @@ impl DiscordManager {
     /// return immediately so a shutting-down client cannot mutate shared state.
     fn register_callbacks(
         client: &mut discord_presence::Client,
-        client_id: u64,
         generation: u64,
         shared: Arc<ConnectionState>,
         app_handle: tauri::AppHandle,
@@ -186,18 +182,13 @@ impl DiscordManager {
                 shared_ready.connected.store(true, Ordering::Release);
                 shared_ready.outage_logged.store(false, Ordering::Release);
 
-                let mut logged_user = false;
+                info!("Discord RPC connection is ready");
                 if let discord_presence::models::EventData::Ready(ref ready_event) = ctx.event {
                     if let Some(ref user) = ready_event.user {
                         let user_id = user.id.clone().unwrap_or_default();
                         let username = user.username.clone().unwrap_or_default();
                         let discriminator = user.discriminator.clone().unwrap_or_default();
                         let avatar = user.avatar.clone().unwrap_or_default();
-
-                        if !username.is_empty() {
-                            info!("RPC ready as @{} (client_id={})", username, client_id);
-                            logged_user = true;
-                        }
 
                         if !user_id.is_empty() && !username.is_empty() {
                             let avatar_url = if avatar.is_empty() {
@@ -230,10 +221,6 @@ impl DiscordManager {
                         }
                     }
                 }
-
-                if !logged_user {
-                    info!("RPC ready (client_id={})", client_id);
-                }
             })
             .persist();
 
@@ -256,7 +243,7 @@ impl DiscordManager {
                     return;
                 }
                 if shared_disc.connected.swap(false, Ordering::AcqRel) {
-                    handle_connection_lost(client_id, &shared_disc, &app_disc);
+                    handle_connection_lost(&shared_disc, &app_disc);
                 }
                 // Request a restart so shutdown() resets the crate's global READY
                 // flag and Ready fires again with user info once Discord returns.
@@ -272,12 +259,9 @@ impl DiscordManager {
                     return;
                 }
                 if shared_err.connected.swap(false, Ordering::AcqRel) {
-                    handle_connection_lost(client_id, &shared_err, &app_err);
+                    handle_connection_lost(&shared_err, &app_err);
                 } else if !shared_err.outage_logged.swap(true, Ordering::AcqRel) {
-                    warn!(
-                        "Discord is not running — waiting for it to start (checking every 5s) (client_id={})",
-                        client_id
-                    );
+                    warn!("Discord is not running — waiting for it to start (checking every 5s)");
                 }
             })
             .persist();
@@ -292,7 +276,6 @@ impl DiscordManager {
         let mut client = discord_presence::Client::new(client_id);
         Self::register_callbacks(
             &mut client,
-            client_id,
             generation,
             Arc::clone(shared),
             app_handle.clone(),
@@ -344,34 +327,67 @@ impl DiscordManager {
         rx: Receiver<EngineCommand>,
         shared: Arc<ConnectionState>,
         app_handle: tauri::AppHandle,
+        initial_client_id: u64,
     ) {
-        let mut current_client_id = DISCORD_APP_ID;
+        let mut current_client_id = initial_client_id;
+        let mut pending_activity: Option<PresenceData> = None;
+        let mut observed_connected = false;
         let mut outage = OutageClock::default();
-
-        info!("Starting IPC client (app_id={})", current_client_id);
         let initial_gen = shared.generation.load(Ordering::Acquire);
-        let mut client = Self::start_client(current_client_id, initial_gen, &shared, &app_handle);
+        let mut client = if current_client_id == DEFAULT_CLIENT_ID {
+            info!("Discord Application ID is not configured; RPC is idle");
+            None
+        } else {
+            info!("Starting local Discord IPC client");
+            Some(Self::start_client(
+                current_client_id,
+                initial_gen,
+                &shared,
+                &app_handle,
+            ))
+        };
 
         loop {
             match rx.recv_timeout(Duration::from_secs(1)) {
                 Ok(cmd) => match cmd {
                     EngineCommand::SetActivity { client_id, data } => {
-                        if client_id != current_client_id {
-                            info!(
-                                "Switching Discord Client ID from {} to {}",
-                                current_client_id, client_id
-                            );
-                            let was_connected = shared.connected.load(Ordering::Acquire);
-                            if was_connected {
-                                let _ = client.clear_activity();
+                        if client_id == DEFAULT_CLIENT_ID {
+                            pending_activity = None;
+                            observed_connected = false;
+                            if let Some(mut old_client) = client.take() {
+                                if shared.connected.load(Ordering::Acquire) {
+                                    let _ = old_client.clear_activity();
+                                }
+                                Self::shutdown_client(old_client, &shared);
+                            }
+                            current_client_id = DEFAULT_CLIENT_ID;
+                            outage = OutageClock::default();
+                            continue;
+                        }
+
+                        pending_activity = Some(data.clone());
+                        let was_connected = shared.connected.load(Ordering::Acquire);
+                        if client_id != current_client_id || client.is_none() {
+                            if let Some(mut old_client) = client.take() {
+                                if was_connected {
+                                    let _ = old_client.clear_activity();
+                                }
+                                client = Some(Self::restart_client(
+                                    old_client,
+                                    client_id,
+                                    &shared,
+                                    &app_handle,
+                                ));
+                            } else {
+                                let generation = shared.generation.load(Ordering::Acquire);
+                                client = Some(Self::start_client(
+                                    client_id,
+                                    generation,
+                                    &shared,
+                                    &app_handle,
+                                ));
                             }
                             current_client_id = client_id;
-                            client = Self::restart_client(
-                                client,
-                                current_client_id,
-                                &shared,
-                                &app_handle,
-                            );
                             outage.restarted(Instant::now());
                             if was_connected {
                                 Self::wait_until_connected(&shared, CLIENT_SWITCH_WAIT_TIMEOUT);
@@ -379,56 +395,83 @@ impl DiscordManager {
                         }
 
                         if shared.connected.load(Ordering::Acquire) {
-                            Self::apply_activity(&mut client, &data);
+                            if let Some(client) = client.as_mut() {
+                                Self::apply_activity(client, &data);
+                            }
+                            observed_connected = true;
                         } else {
-                            debug!("Discord offline — skipped activity update");
+                            debug!("Discord offline — queued activity until IPC is ready");
                         }
                     }
                     EngineCommand::ClearActivity => {
-                        if shared.connected.load(Ordering::Acquire) {
-                            info!("Clearing activity");
-                            if let Err(e) = client.clear_activity() {
-                                warn!("Failed to clear activity: {}", e);
+                        pending_activity = None;
+                        if let Some(client) = client.as_mut() {
+                            if shared.connected.load(Ordering::Acquire) {
+                                if let Err(e) = client.clear_activity() {
+                                    warn!("Failed to clear activity: {}", e);
+                                }
                             }
                         }
                     }
                     EngineCommand::Disconnect => {
                         info!("Disconnect requested — shutting down");
-                        if shared.connected.load(Ordering::Acquire) {
-                            let _ = client.clear_activity();
+                        if let Some(mut client) = client.take() {
+                            if shared.connected.load(Ordering::Acquire) {
+                                let _ = client.clear_activity();
+                            }
+                            Self::shutdown_client(client, &shared);
                         }
-                        Self::shutdown_client(client, &shared);
                         return;
                     }
                 },
                 Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {
-                    let restart_requested = shared.restart_requested.swap(false, Ordering::AcqRel);
-                    let connected = shared.connected.load(Ordering::Acquire);
-                    let forced_restart =
-                        !restart_requested && outage.restart_due(connected, Instant::now());
+                    if let Some(mut old_client) = client.take() {
+                        let restart_requested =
+                            shared.restart_requested.swap(false, Ordering::AcqRel);
+                        let connected = shared.connected.load(Ordering::Acquire);
+                        let forced_restart =
+                            !restart_requested && outage.restart_due(connected, Instant::now());
 
-                    if restart_requested || forced_restart {
-                        if forced_restart {
-                            debug!(
-                                "Discord still unavailable after {}s — restarting IPC client (client_id={})",
-                                FORCED_RESTART_INTERVAL.as_secs(),
-                                current_client_id
-                            );
+                        if restart_requested || forced_restart {
+                            if forced_restart {
+                                debug!(
+                                    "Discord remains unavailable after {}s; restarting local IPC client",
+                                    FORCED_RESTART_INTERVAL.as_secs()
+                                );
+                            }
+                            client = Some(Self::restart_client(
+                                old_client,
+                                current_client_id,
+                                &shared,
+                                &app_handle,
+                            ));
+                            outage.restarted(Instant::now());
+                        } else {
+                            client = Some(old_client);
                         }
-                        client =
-                            Self::restart_client(client, current_client_id, &shared, &app_handle);
-                        outage.restarted(Instant::now());
                     }
                 }
                 Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => {
                     info!("Command channel closed — shutting down RPC thread");
-                    if shared.connected.load(Ordering::Acquire) {
-                        let _ = client.clear_activity();
+                    if let Some(mut client) = client.take() {
+                        if shared.connected.load(Ordering::Acquire) {
+                            let _ = client.clear_activity();
+                        }
+                        Self::shutdown_client(client, &shared);
                     }
-                    Self::shutdown_client(client, &shared);
                     return;
                 }
             }
+
+            // Preserve the latest activity while Discord IPC is unavailable, then
+            // publish it once when the connection becomes ready or reconnects.
+            let connected = shared.connected.load(Ordering::Acquire);
+            if connected && !observed_connected {
+                if let (Some(client), Some(data)) = (client.as_mut(), pending_activity.as_ref()) {
+                    Self::apply_activity(client, data);
+                }
+            }
+            observed_connected = connected;
         }
     }
 
@@ -474,13 +517,7 @@ impl DiscordManager {
             "Unknown"
         };
 
-        debug!(
-            "RPC set_activity: {} | details=\"{}\" | state=\"{}\" | icon={}",
-            app_label,
-            details,
-            state,
-            short_icon_label(&large_image)
-        );
+        debug!("Updating Discord Rich Presence for {}", app_label);
 
         match client.set_activity(|mut act| {
             // Discord ignores a `name` override and always titles the activity with
@@ -521,15 +558,12 @@ impl DiscordManager {
     }
 }
 
-fn handle_connection_lost(client_id: u64, shared: &ConnectionState, app_handle: &tauri::AppHandle) {
+fn handle_connection_lost(shared: &ConnectionState, app_handle: &tauri::AppHandle) {
     use crate::models::types::DiscordUser;
     use tauri::{Emitter, Manager};
 
     shared.outage_logged.store(true, Ordering::Release);
-    warn!(
-        "Discord connection lost — waiting for it to come back (client_id={})",
-        client_id
-    );
+    warn!("Discord connection lost — waiting for it to come back");
 
     if let Some(state) = app_handle.try_state::<crate::models::types::AppState>() {
         let mut inner = tauri::async_runtime::block_on(state.inner.write());
@@ -537,18 +571,6 @@ fn handle_connection_lost(client_id: u64, shared: &ConnectionState, app_handle: 
     }
 
     let _ = app_handle.emit("discord-user-updated", Option::<DiscordUser>::None);
-}
-
-fn short_icon_label(url: &str) -> &str {
-    let trimmed = url.trim();
-    if trimmed.is_empty() {
-        return "none";
-    }
-    trimmed
-        .rsplit('/')
-        .next()
-        .filter(|s| !s.is_empty())
-        .unwrap_or(trimmed)
 }
 
 #[cfg(test)]
