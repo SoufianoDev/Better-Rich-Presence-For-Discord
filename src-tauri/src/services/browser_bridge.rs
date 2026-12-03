@@ -808,8 +808,7 @@ fn connect_to_desktop(config_path: &Path, browser: &str) -> Result<TcpStream, St
             .map_err(|error| error.to_string())
             .and_then(|bytes| {
                 serde_json::from_slice::<HostConfig>(&bytes).map_err(|error| error.to_string())
-            })
-        {
+            }) {
             Ok(config) => config,
             Err(_) => {
                 thread::sleep(Duration::from_secs(1));
