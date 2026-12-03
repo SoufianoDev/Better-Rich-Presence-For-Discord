@@ -134,6 +134,8 @@ pub fn request_extension_install(uuid: &str) -> Result<Child, BackendUnavailable
             .spawn()
             .map_err(|_| BackendUnavailable)
     } else if command_available("gdbus") {
+        // gdbus expects string parameters in GVariant syntax, including quotes.
+        let uuid_arg = format!("'{}'", uuid);
         Command::new("gdbus")
             .args([
                 "call",
@@ -146,7 +148,7 @@ pub fn request_extension_install(uuid: &str) -> Result<Child, BackendUnavailable
                 "600",
                 "--method",
                 "org.gnome.Shell.Extensions.InstallRemoteExtension",
-                uuid,
+                &uuid_arg,
             ])
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
