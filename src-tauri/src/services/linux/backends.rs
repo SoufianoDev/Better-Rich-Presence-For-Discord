@@ -24,7 +24,6 @@ pub fn command_available(program: &str) -> bool {
         .unwrap_or(false)
 }
 
-
 /// Whether a usable session-bus command-line client is installed.
 pub fn dbus_tool_available() -> bool {
     command_available("busctl") || command_available("gdbus")
