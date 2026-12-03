@@ -58,8 +58,11 @@ fn should_activate_target(
     };
 
     reason == "user-selected"
-        || (current.browser == next.browser && current.tab_id == next.tab_id)
-        || (!next.account_label.is_empty() && current.account_label == next.account_label)
+        || (current.browser == next.browser
+            && (current.tab_id == next.tab_id
+                || (reason == "same-label-failover"
+                    && !next.account_label.is_empty()
+                    && current.account_label == next.account_label)))
 }
 
 struct NativeConnection {
@@ -971,7 +974,27 @@ mod tests {
     }
 
     #[test]
-    fn same_account_can_fail_over_to_another_browser() {
+    fn same_browser_can_fail_over_to_another_tab_with_the_same_label() {
+        let current = SelectedTarget {
+            browser: "chrome".into(),
+            tab_id: 10,
+            account_label: "personal".into(),
+        };
+        let next = SelectedTarget {
+            browser: "chrome".into(),
+            tab_id: 20,
+            account_label: "personal".into(),
+        };
+
+        assert!(should_activate_target(
+            Some(&current),
+            &next,
+            "same-label-failover"
+        ));
+    }
+
+    #[test]
+    fn another_browser_cannot_take_over_on_reconnect_even_with_same_label() {
         let current = SelectedTarget {
             browser: "chrome".into(),
             tab_id: 10,
@@ -983,7 +1006,12 @@ mod tests {
             account_label: "personal".into(),
         };
 
-        assert!(should_activate_target(
+        assert!(!should_activate_target(
+            Some(&current),
+            &next,
+            "background-reconnected"
+        ));
+        assert!(!should_activate_target(
             Some(&current),
             &next,
             "same-label-failover"
