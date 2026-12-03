@@ -5,6 +5,10 @@ on:
     branches:
       - main
       - work/security-browser-foundation
+      - fix/linux-wayland-ide-detection
+  pull_request:
+    branches:
+      - main
 
 permissions:
   contents: read
