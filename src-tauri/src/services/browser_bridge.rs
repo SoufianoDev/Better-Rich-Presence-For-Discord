@@ -291,6 +291,7 @@ impl BrowserBridgeHandle {
                     .unwrap_or_default()
                     .to_string();
                 let mut replacement = None;
+                let mut was_active = false;
                 if let Ok(mut targets) = self.shared.browser_targets.lock() {
                     if targets
                         .get(browser)
@@ -303,6 +304,7 @@ impl BrowserBridgeHandle {
                             .as_ref()
                             .is_some_and(|target| target.browser == browser && Some(target.tab_id) == previous_tab_id)
                         {
+                            was_active = true;
                             replacement = targets
                                 .values()
                                 .find(|target| !label.is_empty() && target.account_label == label)
@@ -311,10 +313,12 @@ impl BrowserBridgeHandle {
                         }
                     }
                 }
-                if replacement.is_some() {
-                    self.flush_pending();
-                } else {
-                    self.clear_activity();
+                if was_active {
+                    if replacement.is_some() {
+                        self.flush_pending();
+                    } else {
+                        self.clear_activity();
+                    }
                 }
                 self.emit_status();
             }
@@ -341,10 +345,12 @@ impl BrowserBridgeHandle {
         }
 
         let mut replacement = None;
+        let mut was_active = false;
         if let Ok(mut targets) = self.shared.browser_targets.lock() {
             let disconnected_target = targets.remove(browser);
             if let Ok(mut active) = self.shared.active_target.lock() {
                 if active.as_ref().is_some_and(|target| target.browser == browser) {
+                    was_active = true;
                     let label = disconnected_target
                         .as_ref()
                         .map(|target| target.account_label.as_str())
@@ -357,10 +363,12 @@ impl BrowserBridgeHandle {
                 }
             }
         }
-        if replacement.is_some() {
-            self.flush_pending();
-        } else {
-            self.clear_activity();
+        if was_active {
+            if replacement.is_some() {
+                self.flush_pending();
+            } else {
+                self.clear_activity();
+            }
         }
         self.emit_status();
     }
@@ -464,7 +472,7 @@ fn handle_client(stream: TcpStream, expected_token: String, handle: BrowserBridg
         return;
     }
 
-    let browser = auth
+    let mut browser = auth
         .get("browser")
         .and_then(Value::as_str)
         .filter(|name| matches!(*name, "chrome" | "edge" | "brave" | "vivaldi" | "firefox"))
@@ -499,6 +507,35 @@ fn handle_client(stream: TcpStream, expected_token: String, handle: BrowserBridg
             Ok(0) => break,
             Ok(_) if line.len() <= MAX_MESSAGE_SIZE => {
                 if let Ok(message) = serde_json::from_str::<Value>(&line) {
+                    if message.get("type").and_then(Value::as_str) == Some("hello") {
+                        let detected_browser = message
+                            .get("browser")
+                            .and_then(Value::as_str)
+                            .filter(|name| matches!(*name, "chrome" | "edge" | "brave" | "vivaldi" | "firefox"));
+                        if let Some(detected_browser) = detected_browser {
+                            if detected_browser != browser {
+                                if let Ok(mut connections) = handle.shared.connections.lock() {
+                                    if connections
+                                        .get(&browser)
+                                        .is_some_and(|connection| connection.generation == generation)
+                                    {
+                                        connections.remove(&browser);
+                                    }
+                                    if let Ok(writer_clone) = writer.try_clone() {
+                                        connections.insert(
+                                            detected_browser.to_string(),
+                                            NativeConnection {
+                                                generation,
+                                                writer: writer_clone,
+                                            },
+                                        );
+                                        browser = detected_browser.to_string();
+                                    }
+                                }
+                                handle.emit_status();
+                            }
+                        }
+                    }
                     handle.handle_message(&browser, message);
                 }
             }
@@ -568,7 +605,7 @@ fn register_native_hosts(config_dir: &Path, executable: &Path) -> Result<Vec<Str
                 if browser_dir.exists() {
                     let host_dir = browser_dir.join("NativeMessagingHosts");
                     fs::create_dir_all(&host_dir).map_err(|error| error.to_string())?;
-                    let manifest = chromium_manifest(&executable, name);
+                    let manifest = chromium_manifest(&executable);
                     write_json_file(
                         &host_dir.join(format!("{NATIVE_HOST_NAME}.json")),
                         &manifest,
@@ -580,7 +617,7 @@ fn register_native_hosts(config_dir: &Path, executable: &Path) -> Result<Vec<Str
             if home.join(".mozilla").exists() {
                 let host_dir = home.join(".mozilla/native-messaging-hosts");
                 fs::create_dir_all(&host_dir).map_err(|error| error.to_string())?;
-                let manifest = firefox_manifest(&executable, "firefox");
+                let manifest = firefox_manifest(&executable);
                 write_json_file(
                     &host_dir.join(format!("{NATIVE_HOST_NAME}.json")),
                     &manifest,
@@ -605,9 +642,9 @@ fn register_native_hosts(config_dir: &Path, executable: &Path) -> Result<Vec<Str
         for (name, registry_base) in browsers {
             let manifest_path = native_dir.join(format!("{name}.json"));
             let manifest = if name == "firefox" {
-                firefox_manifest(&executable, name)
+                firefox_manifest(&executable)
             } else {
-                chromium_manifest(&executable, name)
+                chromium_manifest(&executable)
             };
             write_json_file(&manifest_path, &manifest)?;
             if register_windows_manifest(registry_base, &manifest_path).is_ok() {
@@ -619,25 +656,23 @@ fn register_native_hosts(config_dir: &Path, executable: &Path) -> Result<Vec<Str
     Ok(installed)
 }
 
-fn chromium_manifest(executable: &Path, browser: &str) -> Value {
+fn chromium_manifest(executable: &Path) -> Value {
     json!({
         "name": NATIVE_HOST_NAME,
         "description": "Better Rich Presence browser connection",
         "path": executable,
         "type": "stdio",
-        "allowed_origins": [format!("chrome-extension://{CHROMIUM_EXTENSION_ID}/")],
-        "args": ["--native-messaging-host", browser]
+        "allowed_origins": [format!("chrome-extension://{CHROMIUM_EXTENSION_ID}/")]
     })
 }
 
-fn firefox_manifest(executable: &Path, browser: &str) -> Value {
+fn firefox_manifest(executable: &Path) -> Value {
     json!({
         "name": NATIVE_HOST_NAME,
         "description": "Better Rich Presence browser connection",
         "path": executable,
         "type": "stdio",
-        "allowed_extensions": [FIREFOX_EXTENSION_ID],
-        "args": ["--native-messaging-host", browser]
+        "allowed_extensions": [FIREFOX_EXTENSION_ID]
     })
 }
 
@@ -769,7 +804,7 @@ fn forward_from_browser(mut stream: TcpStream) -> Result<(), String> {
                 }
                 stream
                     .write_all(&payload)
-                    .and_then(|_| stream.write_all(b"\\n"))
+                    .and_then(|_| stream.write_all(b"\n"))
                     .and_then(|_| stream.flush())
                     .map_err(|error| error.to_string())?;
             }
