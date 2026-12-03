@@ -667,6 +667,47 @@ mod tests {
     }
 
     #[test]
+    fn hint_explains_gnome_confirmation_while_install_is_pending() {
+        let hint = detection_hint_with_install(
+            &gnome_wayland(),
+            None,
+            Some(IdleBackend::GnomeMutter),
+            ExtensionInstallState::AwaitingConfirmation,
+            |_| true,
+        )
+        .unwrap();
+        assert!(hint.contains("Confirm the GNOME dialog"));
+        assert!(hint.contains("only apps from your rules"));
+    }
+
+    #[test]
+    fn hint_explains_when_gnome_install_was_declined() {
+        let hint = detection_hint_with_install(
+            &gnome_wayland(),
+            None,
+            Some(IdleBackend::GnomeMutter),
+            ExtensionInstallState::Declined,
+            |_| true,
+        )
+        .unwrap();
+        assert!(hint.contains("installation was declined"));
+        assert!(hint.contains("Apps rules"));
+    }
+
+    #[test]
+    fn hint_explains_when_busctl_is_missing() {
+        let hint = detection_hint_with_install(
+            &gnome_wayland(),
+            None,
+            Some(IdleBackend::GnomeMutter),
+            ExtensionInstallState::Failed,
+            |tool| tool != "busctl",
+        )
+        .unwrap();
+        assert!(hint.contains("busctl"));
+    }
+
+    #[test]
     fn no_hint_when_detection_is_complete() {
         assert_eq!(
             detection_hint(
