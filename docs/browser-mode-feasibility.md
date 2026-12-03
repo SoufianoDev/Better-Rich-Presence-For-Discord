@@ -31,9 +31,9 @@ This interface is undocumented and can change without notice. The adapter fails 
 
 ## Account and tab selection
 
-The user selects a Discord Web tab in the extension popup and assigns an account label. The label is a local grouping hint; it is not authenticated or verified by Discord. Use the same label only for tabs signed into the same account.
+The user selects a Discord Web tab from a list showing the signed-in Discord account. The extension reads the numeric user ID and display name from Discord Web’s in-memory UserStore. The numeric ID is used for account matching; the display name is presentation only.
 
-When the selected tab closes or navigates away from discord.com, the extension chooses another open tab with the same label. It never switches to a different label. The desktop app holds one active Browser Mode target across connected browsers and only fails over to another browser target with the same label.
+When the selected tab closes or navigates away from discord.com, the extension chooses another open tab with the same Discord user ID. It never switches to a different account. The desktop app holds one active Browser Mode target across connected browsers and only fails over to another browser target with the same numeric account ID.
 
 The extension does not read Discord usernames, account IDs, cookies, tokens, message contents, local storage, or browsing history.
 

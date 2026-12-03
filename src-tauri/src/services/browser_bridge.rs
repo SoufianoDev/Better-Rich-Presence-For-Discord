@@ -31,7 +31,7 @@ pub struct BrowserBridgeStatus {
     pub connected_browsers: Vec<String>,
     pub active_browser: Option<String>,
     pub target_tab_id: Option<i64>,
-    pub account_label: Option<String>,
+    pub account_name: Option<String>,
     pub installed_browsers: Vec<String>,
 }
 
@@ -45,7 +45,12 @@ struct HostConfig {
 struct SelectedTarget {
     browser: String,
     tab_id: i64,
-    account_label: String,
+    account_id: String,
+    account_name: String,
+}
+
+fn is_valid_discord_account_id(value: &str) -> bool {
+    (17..=20).contains(&value.len()) && value.bytes().all(|byte| byte.is_ascii_digit())
 }
 
 fn should_activate_target(
@@ -60,9 +65,8 @@ fn should_activate_target(
     reason == "user-selected"
         || (current.browser == next.browser
             && (current.tab_id == next.tab_id
-                || (reason == "same-label-failover"
-                    && !next.account_label.is_empty()
-                    && current.account_label == next.account_label)))
+                || (reason == "same-account-failover"
+                    && current.account_id == next.account_id)))
 }
 
 struct NativeConnection {
@@ -148,7 +152,7 @@ impl BrowserBridgeHandle {
             connected_browsers,
             active_browser: active.as_ref().map(|target| target.browser.clone()),
             target_tab_id: active.as_ref().map(|target| target.tab_id),
-            account_label: active.map(|target| target.account_label),
+            account_name: active.map(|target| target.account_name),
             installed_browsers: self.shared.installed_browsers.clone(),
         }
     }
@@ -287,8 +291,15 @@ impl BrowserBridgeHandle {
                 let Some(tab_id) = message.get("tabId").and_then(Value::as_i64) else {
                     return;
                 };
-                let account_label = message
-                    .get("accountLabel")
+                let Some(account_id) = message
+                    .get("accountId")
+                    .and_then(Value::as_str)
+                    .filter(|value| is_valid_discord_account_id(value))
+                else {
+                    return;
+                };
+                let account_name = message
+                    .get("accountName")
                     .and_then(Value::as_str)
                     .unwrap_or_default()
                     .trim()
@@ -298,7 +309,8 @@ impl BrowserBridgeHandle {
                 let target = SelectedTarget {
                     browser: browser.to_string(),
                     tab_id,
-                    account_label,
+                    account_id: account_id.to_string(),
+                    account_name,
                 };
                 let reason = message
                     .get("reason")
@@ -337,9 +349,10 @@ impl BrowserBridgeHandle {
             }
             Some("target-unavailable") => {
                 let previous_tab_id = message.get("previousTabId").and_then(Value::as_i64);
-                let label = message
-                    .get("accountLabel")
+                let account_id = message
+                    .get("accountId")
                     .and_then(Value::as_str)
+                    .filter(|value| is_valid_discord_account_id(value))
                     .unwrap_or_default()
                     .to_string();
                 let mut replacement = None;
@@ -358,7 +371,7 @@ impl BrowserBridgeHandle {
                             was_active = true;
                             replacement = targets
                                 .values()
-                                .find(|target| !label.is_empty() && target.account_label == label)
+                                .find(|target| !account_id.is_empty() && target.account_id == account_id)
                                 .cloned();
                             *active = replacement.clone();
                         }
@@ -402,13 +415,13 @@ impl BrowserBridgeHandle {
                     .is_some_and(|target| target.browser == browser)
                 {
                     was_active = true;
-                    let label = disconnected_target
+                    let account_id = disconnected_target
                         .as_ref()
-                        .map(|target| target.account_label.as_str())
+                        .map(|target| target.account_id.as_str())
                         .unwrap_or_default();
                     replacement = targets
                         .values()
-                        .find(|target| !label.is_empty() && target.account_label == label)
+                        .find(|target| !account_id.is_empty() && target.account_id == account_id)
                         .cloned();
                     *active = replacement.clone();
                 }
@@ -948,16 +961,26 @@ mod tests {
     use std::io::Cursor;
 
     #[test]
+    fn validates_discord_account_ids_as_decimal_snowflakes() {
+        assert!(is_valid_discord_account_id("123456789012345678"));
+        assert!(!is_valid_discord_account_id("personal"));
+        assert!(!is_valid_discord_account_id("123"));
+        assert!(!is_valid_discord_account_id("123456789012345678901"));
+    }
+
+    #[test]
     fn background_reconnect_cannot_take_over_a_different_account() {
         let current = SelectedTarget {
             browser: "chrome".into(),
             tab_id: 10,
-            account_label: "personal".into(),
+            account_id: "123456789012345678".into(),
+            account_name: "Personal".into(),
         };
         let next = SelectedTarget {
             browser: "firefox".into(),
             tab_id: 20,
-            account_label: "work".into(),
+            account_id: "223456789012345678".into(),
+            account_name: "Work".into(),
         };
 
         assert!(!should_activate_target(
@@ -973,36 +996,40 @@ mod tests {
     }
 
     #[test]
-    fn same_browser_can_fail_over_to_another_tab_with_the_same_label() {
+    fn same_browser_can_fail_over_to_another_tab_with_the_same_account() {
         let current = SelectedTarget {
             browser: "chrome".into(),
             tab_id: 10,
-            account_label: "personal".into(),
+            account_id: "123456789012345678".into(),
+            account_name: "Personal".into(),
         };
         let next = SelectedTarget {
             browser: "chrome".into(),
             tab_id: 20,
-            account_label: "personal".into(),
+            account_id: "123456789012345678".into(),
+            account_name: "Personal".into(),
         };
 
         assert!(should_activate_target(
             Some(&current),
             &next,
-            "same-label-failover"
+            "same-account-failover"
         ));
     }
 
     #[test]
-    fn another_browser_cannot_take_over_on_reconnect_even_with_same_label() {
+    fn another_browser_cannot_take_over_on_reconnect_even_with_same_account() {
         let current = SelectedTarget {
             browser: "chrome".into(),
             tab_id: 10,
-            account_label: "personal".into(),
+            account_id: "123456789012345678".into(),
+            account_name: "Personal".into(),
         };
         let next = SelectedTarget {
             browser: "firefox".into(),
             tab_id: 20,
-            account_label: "personal".into(),
+            account_id: "123456789012345678".into(),
+            account_name: "Personal".into(),
         };
 
         assert!(!should_activate_target(
@@ -1013,7 +1040,7 @@ mod tests {
         assert!(!should_activate_target(
             Some(&current),
             &next,
-            "same-label-failover"
+            "same-account-failover"
         ));
     }
 

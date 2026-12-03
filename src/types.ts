@@ -159,6 +159,6 @@ export interface BrowserBridgeStatus {
   connected_browsers: string[];
   active_browser: string | null;
   target_tab_id: number | null;
-  account_label: string | null;
+  account_name: string | null;
   installed_browsers: string[];
 }

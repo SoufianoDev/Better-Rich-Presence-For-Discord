@@ -293,11 +293,11 @@ export function Settings({ settings, onSave, update }: SettingsProps) {
           </p>
           {browserBridge?.active_browser && (
             <p>
-              <span className="font-semibold text-ink">Account label:</span>{" "}
-              {browserBridge.account_label || "Single tab · no automatic failover"}
+              <span className="font-semibold text-ink">Discord account:</span>{" "}
+              {browserBridge.account_name || "Account identity unavailable"}
             </p>
           )}
-          <p>Install the extension in a registered browser, open Discord Web, then select its tab from the extension popup. Account labels are manual and are not verified by Discord.</p>
+          <p>Install the extension in a registered browser, open Discord Web, then select the signed-in account from the extension popup. Matching and failover use Discord’s numeric user ID; the displayed name is for identification only.</p>
         </div>
       </Group>
 
