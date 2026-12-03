@@ -22,12 +22,12 @@
 
 ## Linux activity detection follow-up (PR #2)
 
-- Default Apps rules are now seeded from all `apps.json` entries categorized as editors, with Claude Code first. Existing user rules remain preserved by the current merge logic. Executable aliases are deduplicated while keeping Windows `.exe` names on Windows and excluding them on Linux.
+- Default rules remain limited to the reserved Claude Code entry. Supported apps are suggested from the live process picker only while their processes are running; do not seed every catalog editor into a user's rules.
 - GNOME Wayland first probes the existing focused-window backends. If neither is available, the app requests the official GNOME Extensions installation through the Shell D-Bus `InstallRemoteExtension` method for `focused-window-dbus@flexagoon.com`.
 - GNOME's native confirmation prompt is mandatory. The app does not sideload or silently enable Shell code. After acceptance, it polls the D-Bus request and retries backend detection. A decline is remembered for the current app run and leaves the process-rule fallback active.
 - D-Bus calls use `busctl` when available and `gdbus` as a fallback for non-systemd distributions.
 - Other existing Linux backends (Hyprland, Sway, X11 and GNOME Window Calls) remain in place. The process picker filters the app's own PID and known desktop services, crash handlers and renderer helpers. Do not add device-vendor-specific exclusions based only on software installed on one developer's machine.
-- Vim and Neovim are catalog editors with title parsing support. Linux-specific Vim executable names (`gvim`, `vim.basic`, `vim.tiny`, `vim.nox`, `vim.gtk3`) are included in the app catalog and default rules. The process picker resolves these names to the Vim display name/icon, and the focused-window detector maps the foreground Vim/Neovim process group inside a terminal back to the terminal's focused window.
+- Vim and Neovim are catalog editors with title parsing support. Linux-specific Vim executable names (`gvim`, `vim.basic`, `vim.tiny`, `vim.nox`, `vim.gtk3`) are included in the app catalog and resolve to the Vim display name/icon in the live process picker. The focused-window detector maps the foreground Vim/Neovim process group inside a terminal back to the terminal's focused window. They are not pre-added as rules when they are not running.
 - If the extension is already installed but disabled, the app calls GNOME Shell's `EnableExtension` D-Bus method rather than asking the user to toggle it manually.
 - The GNOME remote install flow is based on the official GNOME Shell D-Bus API and the Focused Window D-Bus extension listed on extensions.gnome.org. The user must approve the native GNOME dialog; this cannot be bypassed safely or officially.
 
