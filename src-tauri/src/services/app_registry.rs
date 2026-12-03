@@ -222,10 +222,18 @@ mod tests {
         assert!(registry.find_by_id_or_executable("rust-logo").is_none());
     }
 
+    #[cfg(target_os = "linux")]
     #[test]
     fn vim_catalog_matches_linux_package_executables() {
         let registry = AppRegistry::new();
-        for executable in ["vim", "gvim", "vim.basic", "vim.tiny", "vim.nox", "vim.gtk3"] {
+        for executable in [
+            "vim",
+            "gvim",
+            "vim.basic",
+            "vim.tiny",
+            "vim.nox",
+            "vim.gtk3",
+        ] {
             let app = registry.find_app(executable).unwrap();
             assert_eq!(app.id, "vim", "unexpected catalog entry for {executable}");
             assert_eq!(app.category, "editor");
