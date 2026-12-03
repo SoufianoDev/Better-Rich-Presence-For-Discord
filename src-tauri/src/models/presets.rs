@@ -18,7 +18,7 @@ struct CatalogApp {
 /// Returns the default list of AppRules.
 ///
 /// Every editor in the shared app catalog is enabled by default, alongside
-/// Claude Code. Windows-only .exe entries are ignored.
+/// Claude Code. Windows executable aliases are kept on Windows and omitted on Linux.
 pub fn default_app_rules() -> Vec<AppRule> {
     let mut rules = vec![claude_code_rule(true)];
     let catalog: Vec<CatalogApp> = serde_json::from_str(include_str!("../../../apps.json"))
