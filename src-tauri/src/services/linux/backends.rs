@@ -138,7 +138,7 @@ pub fn request_extension_install(uuid: &str) -> Result<Child, BackendUnavailable
                 "call",
                 "--session",
                 "--dest",
-                "org.gnome.Shell.Extensions",
+                "org.gnome.Shell",
                 "--object-path",
                 "/org/gnome/Shell/Extensions",
                 "--method",
