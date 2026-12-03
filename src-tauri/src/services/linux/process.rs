@@ -3,7 +3,7 @@
 
 use crate::models::types::AppRule;
 use crate::services::engine::normalize_process_name;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::path::Path;
 
 /// Lowercase file name of an executable path, without the ` (deleted)` suffix
@@ -57,6 +57,148 @@ pub fn comm_name(pid: u32) -> Option<String> {
 /// The name used to identify a process: executable file name, else `comm`.
 pub fn process_name(pid: u32) -> Option<String> {
     exe_name(pid).or_else(|| comm_name(pid))
+}
+
+/// Linux process metadata needed to identify the foreground command running
+/// inside a focused terminal window.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct ProcessInfo {
+    pid: u32,
+    parent_pid: u32,
+    process_group: i32,
+    tty_nr: i64,
+    foreground_process_group: i32,
+    name: String,
+}
+
+/// Parses the parent/process-group/TTY fields from `/proc/<pid>/stat`.
+/// The command name is enclosed in parentheses and may itself contain spaces
+/// or parentheses, so parse only after the final closing parenthesis.
+fn parse_proc_stat(stat: &str) -> Option<(u32, i32, i64, i32)> {
+    let close = stat.rfind(')')?;
+    let fields: Vec<&str> = stat.get(close + 1..)?.split_whitespace().collect();
+    Some((
+        fields.get(1)?.parse().ok()?,
+        fields.get(2)?.parse().ok()?,
+        fields.get(4)?.parse().ok()?,
+        fields.get(5)?.parse().ok()?,
+    ))
+}
+
+fn is_cli_editor(name: &str) -> bool {
+    matches!(
+        name,
+        "vim" | "gvim" | "vim.basic" | "vim.tiny" | "vim.nox" | "vim.gtk3" | "nvim"
+    )
+}
+
+/// Picks an enabled Vim/Neovim rule running in the foreground process group
+/// below the currently focused window's PID.
+fn pick_foreground_cli_editor(
+    processes: &[ProcessInfo],
+    root_pid: u32,
+    rules: &[AppRule],
+) -> Option<(u32, String)> {
+    let mut children: HashMap<u32, Vec<&ProcessInfo>> = HashMap::new();
+    for process in processes {
+        children
+            .entry(process.parent_pid)
+            .or_default()
+            .push(process);
+    }
+
+    let mut queue = VecDeque::from([(root_pid, 0usize)]);
+    let mut visited = HashSet::from([root_pid]);
+    let mut best: Option<(usize, usize, u32, String)> = None;
+
+    while let Some((parent_pid, depth)) = queue.pop_front() {
+        let Some(descendants) = children.get(&parent_pid) else {
+            continue;
+        };
+
+        for process in descendants {
+            if !visited.insert(process.pid) {
+                continue;
+            }
+            let child_depth = depth + 1;
+            queue.push_back((process.pid, child_depth));
+
+            if process.tty_nr == 0
+                || process.process_group != process.foreground_process_group
+                || !is_cli_editor(&process.name)
+            {
+                continue;
+            }
+
+            let Some(rule_index) = rules
+                .iter()
+                .position(|rule| rule.enabled && rule_targets(&rule.process_name, &process.name))
+            else {
+                continue;
+            };
+
+            let replace_best = best.as_ref().is_none_or(|(best_rule, best_depth, _, _)| {
+                rule_index < *best_rule || (rule_index == *best_rule && child_depth > *best_depth)
+            });
+            if replace_best {
+                best = Some((
+                    rule_index,
+                    child_depth,
+                    process.pid,
+                    process.name.clone(),
+                ));
+            }
+        }
+    }
+
+    best.map(|(_, _, pid, name)| (pid, name))
+}
+
+/// Returns the foreground Vim/Neovim command running below a focused window.
+/// This lets terminal editors behave like ordinary catalog editors on Wayland,
+/// where the window system reports the terminal emulator's PID, not Vim's PID.
+pub fn foreground_cli_editor_descendant(
+    root_pid: u32,
+    rules: &[AppRule],
+    self_pid: u32,
+) -> Option<(u32, String)> {
+    let my_uid = std::fs::metadata("/proc/self").ok()?.uid();
+    let entries = std::fs::read_dir("/proc").ok()?;
+    let mut processes = Vec::new();
+
+    for entry in entries.flatten() {
+        let Some(pid) = entry
+            .file_name()
+            .to_str()
+            .and_then(|name| name.parse::<u32>().ok())
+        else {
+            continue;
+        };
+        if pid == self_pid || entry.metadata().ok()?.uid() != my_uid {
+            continue;
+        }
+
+        let stat = std::fs::read_to_string(format!("/proc/{pid}/stat")).ok()?;
+        let Some((parent_pid, process_group, tty_nr, foreground_process_group)) =
+            parse_proc_stat(&stat)
+        else {
+            continue;
+        };
+        let Some(name) = process_name(pid) else {
+            continue;
+        };
+
+        processes.push(ProcessInfo {
+            pid,
+            parent_pid,
+            process_group,
+            tty_nr,
+            foreground_process_group,
+            name,
+        });
+    }
+
+    pick_foreground_cli_editor(&processes, root_pid, rules)
 }
 
 /// Alternative names for an app, in matching order, excluding `primary`
@@ -226,6 +368,62 @@ mod tests {
             vec!["org.mozilla.firefox".to_string(), "firefox".to_string()]
         );
         assert_eq!(build_aliases("code", "", None), Vec::<String>::new());
+    }
+
+    fn process_info(
+        pid: u32,
+        parent_pid: u32,
+        process_group: i32,
+        tty_nr: i64,
+        foreground_process_group: i32,
+        name: &str,
+    ) -> ProcessInfo {
+        ProcessInfo {
+            pid,
+            parent_pid,
+            process_group,
+            tty_nr,
+            foreground_process_group,
+            name: name.to_string(),
+        }
+    }
+
+    #[test]
+    fn parses_proc_stat_after_a_command_name_with_spaces_and_parentheses() {
+        let stat = "123 (vim worker (one)) R 42 123 42 34816 123 0";
+        assert_eq!(parse_proc_stat(stat), Some((42, 123, 34816, 123)));
+    }
+
+    #[test]
+    fn focused_terminal_selects_only_its_foreground_vim_child() {
+        let processes = vec![
+            process_info(110, 100, 110, 34816, 120, "bash"),
+            process_info(120, 110, 120, 34816, 120, "vim.basic"),
+            process_info(130, 110, 130, 34816, 120, "nvim"),
+            process_info(200, 1, 200, 34816, 200, "vim"),
+        ];
+        let rules = vec![rule("vim", true), rule("nvim", true)];
+
+        assert_eq!(
+            pick_foreground_cli_editor(&processes, 100, &rules),
+            Some((120, "vim.basic".to_string()))
+        );
+    }
+
+    #[test]
+    fn focused_terminal_does_not_select_disabled_or_background_vim() {
+        let processes = vec![
+            process_info(110, 100, 110, 34816, 130, "bash"),
+            process_info(120, 110, 120, 34816, 130, "vim"),
+        ];
+        assert_eq!(
+            pick_foreground_cli_editor(&processes, 100, &[rule("vim", false)]),
+            None
+        );
+        assert_eq!(
+            pick_foreground_cli_editor(&processes, 100, &[rule("vim", true)]),
+            None
+        );
     }
 
     #[test]
