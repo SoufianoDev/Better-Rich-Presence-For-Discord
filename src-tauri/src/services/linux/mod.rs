@@ -433,14 +433,28 @@ impl LinuxDetector {
     }
 
     /// Focused window from the active backend (no fallback).
-    fn backend_foreground(&mut self) -> Option<DetectedWindow> {
+    fn backend_foreground(&mut self, rules: &[AppRule]) -> Option<DetectedWindow> {
         self.own_window_focused = false;
         let backend = self.window_backend?;
         match backend.focused() {
             Ok(window) => {
                 self.unavailable_streak = 0;
                 match window.map(|w| identify_window(w, self.self_pid)) {
-                    Some(WindowIdentity::App(detected)) => Some(detected),
+                    Some(WindowIdentity::App(mut detected)) => {
+                        if let Some(window_pid) = detected.pid {
+                            if let Some((editor_pid, editor_name)) =
+                                process::foreground_cli_editor_descendant(
+                                    window_pid,
+                                    rules,
+                                    self.self_pid,
+                                )
+                            {
+                                detected.process_name = editor_name;
+                                detected.exe_path = process::exe_path(editor_pid);
+                            }
+                        }
+                        Some(detected)
+                    }
                     Some(WindowIdentity::Own) => {
                         self.own_window_focused = true;
                         None
@@ -487,7 +501,7 @@ impl LinuxDetector {
     /// focused-window backend is available.
     pub fn foreground_window(&mut self, rules: &[AppRule]) -> Option<DetectedWindow> {
         if self.window_backend.is_some() {
-            return self.backend_foreground();
+            return self.backend_foreground(rules);
         }
         self.scan_rule_app(rules).map(|(pid, name)| DetectedWindow {
             title: name.clone(),
@@ -504,7 +518,7 @@ impl LinuxDetector {
         &mut self,
         rules: &[AppRule],
     ) -> Option<(DetectedWindow, bool, Option<String>)> {
-        let foreground = self.backend_foreground();
+        let foreground = self.backend_foreground(rules);
         let Some((pid, name)) = self.scan_rule_app(rules) else {
             return foreground.map(|f| (f, false, None));
         };
