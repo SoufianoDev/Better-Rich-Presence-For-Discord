@@ -85,7 +85,7 @@ fn gdbus_call(
         .args(&argv)
         .stdin(Stdio::null())
         .output()
-        .map_err(|_| BackendUnavailable)?;
+        .map_err(|_| CallFailure::Unavailable)?;
     if !output.status.success() {
         return Err(parsers::classify_busctl_error(&String::from_utf8_lossy(
             &output.stderr,
@@ -94,8 +94,17 @@ fn gdbus_call(
 
     let stdout = String::from_utf8_lossy(&output.stdout);
     if method == "GetIdletime" {
-        let inner = stdout.trim().strip_prefix('(')?.strip_suffix(",)")?;
-        let value = inner.split_whitespace().last()?.parse::<u64>().ok()?;
+        let inner = stdout
+            .trim()
+            .strip_prefix('(')
+            .and_then(|value| value.strip_suffix(",)"))
+            .ok_or(CallFailure::Unavailable)?;
+        let value = inner
+            .split_whitespace()
+            .last()
+            .ok_or(CallFailure::Unavailable)?
+            .parse::<u64>()
+            .map_err(|_| CallFailure::Unavailable)?;
         Ok(format!(r#"{{"type":"t","data":[{value}]}}"#))
     } else {
         let value = parse_gdbus_string(&stdout).ok_or(BackendUnavailable)?;
