@@ -107,8 +107,8 @@ fn gdbus_call(
             .map_err(|_| CallFailure::Unavailable)?;
         Ok(format!(r#"{{"type":"t","data":[{value}]}}"#))
     } else {
-        let value = parse_gdbus_string(&stdout).ok_or(BackendUnavailable)?;
-        let encoded = serde_json::to_string(&value).map_err(|_| BackendUnavailable)?;
+        let value = parse_gdbus_string(&stdout).ok_or(CallFailure::Unavailable)?;
+        let encoded = serde_json::to_string(&value).map_err(|_| CallFailure::Unavailable)?;
         Ok(format!(r#"{{"type":"s","data":[{encoded}]}}"#))
     }
 }
