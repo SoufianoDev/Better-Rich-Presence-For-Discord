@@ -1,4 +1,5 @@
 pub mod activity_builder;
+pub mod browser_bridge;
 pub mod app_registry;
 pub mod claude_code_config;
 pub mod claude_code_metadata;

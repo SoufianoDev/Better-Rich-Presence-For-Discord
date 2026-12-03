@@ -103,9 +103,33 @@ pub fn run() {
                 settings.use_custom_discord_application_id,
                 &settings.discord_application_id,
             );
+            let browser_config_dir = app
+                .path()
+                .app_config_dir()
+                .map_err(|error| std::io::Error::other(error.to_string()))?;
+            let browser_executable = std::env::var_os("APPIMAGE")
+                .map(std::path::PathBuf::from)
+                .or_else(|| std::env::current_exe().ok())
+                .ok_or_else(|| std::io::Error::other("Could not resolve the application executable"))?;
+            let browser_bridge = services::browser_bridge::start(
+                browser_config_dir,
+                browser_executable,
+                app.handle().clone(),
+                discord_application_id,
+                settings.browser_mode_enabled,
+            )
+            .unwrap_or_else(|error| {
+                log::error!("Could not initialize Browser Mode Native Messaging: {error}");
+                services::browser_bridge::BrowserBridgeHandle::unavailable(
+                    app.handle().clone(),
+                    discord_application_id,
+                    settings.browser_mode_enabled,
+                )
+            });
             let (_discord_manager, discord_handle) = services::discord::DiscordManager::new(
                 app.handle().clone(),
                 discord_application_id,
+                browser_bridge,
             );
 
             // 6. Shared State (Consolidated)
@@ -165,6 +189,7 @@ pub fn run() {
             commands::update_settings,
             commands::get_running_processes,
             commands::get_platform_status,
+            commands::get_browser_bridge_status,
             commands::get_claude_code_status,
             commands::connect_claude_code,
             commands::disconnect_claude_code,

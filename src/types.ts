@@ -40,6 +40,8 @@ export interface Settings {
   discord_application_id: string;
   /** Whether to use the user's application instead of the original one. */
   use_custom_discord_application_id: boolean;
+  /** Publish activity to the selected Discord Web tab instead of Discord Desktop. */
+  browser_mode_enabled: boolean;
   global_enabled: boolean;
   idle_enabled: boolean;
   idle_threshold_minutes: number;

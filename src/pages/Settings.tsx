@@ -13,6 +13,7 @@ import { Settings as SettingsType, UpdateStatus } from "../types";
 const EDITABLE_KEYS: (keyof SettingsType)[] = [
   "discord_application_id",
   "use_custom_discord_application_id",
+  "browser_mode_enabled",
   "autostart_enabled",
   "claude_code_enabled",
   "claude_code_timeout_minutes",
@@ -243,6 +244,19 @@ export function Settings({ settings, onSave, update }: SettingsProps) {
             Using this fork's shared Application ID. Development builds without a configured ID need your own ID to connect; your saved custom ID is kept when this switch is off.
           </p>
         )}
+        <SettingRow
+          label="Use Discord Web"
+          description="Browser Mode sends activity to the selected Discord Web tab through the extension. Desktop Mode is used when this is off."
+        >
+          <Toggle
+            label="Use Discord Web"
+            checked={draft.browser_mode_enabled}
+            onChange={(v) => set("browser_mode_enabled", v)}
+          />
+        </SettingRow>
+        <p className="pb-3 text-[12px] leading-snug text-muted-ink">
+          Browser Mode requires the Discord Web extension. The desktop app registers its Native Messaging host for supported browsers automatically.
+        </p>
       </Group>
 
       <Group title="Claude Code">

@@ -380,6 +380,9 @@ pub struct Settings {
     /// Whether to use the user's own Discord application instead of the original one.
     #[serde(default)]
     pub use_custom_discord_application_id: bool,
+    /// Publish to a selected Discord Web tab instead of Discord Desktop.
+    #[serde(default)]
+    pub browser_mode_enabled: bool,
     /// Whether idle detection is enabled.
     pub idle_enabled: bool,
     /// Minutes of inactivity before switching to Idle presence.
@@ -418,6 +421,7 @@ impl Default for Settings {
         Self {
             discord_application_id: String::new(),
             use_custom_discord_application_id: false,
+            browser_mode_enabled: false,
             idle_enabled: true,
             idle_threshold_minutes: 5,
             idle_message: String::from("Away"),
@@ -533,6 +537,8 @@ impl AppState {
             settings.use_custom_discord_application_id,
             &settings.discord_application_id,
         );
+        let browser_mode_enabled = settings.browser_mode_enabled;
+        discord_handle.set_default_client_id(current_client_id);
         let inner = AppStateInner {
             app_rules,
             current_presence: None,
@@ -543,13 +549,15 @@ impl AppState {
             discord_user: None,
             claude_code_status,
         };
-        Self {
+        let state = Self {
             inner: Arc::new(RwLock::new(inner)),
             app_handle,
             discord_handle,
             hook_token,
             claude_server,
-        }
+        };
+        state.discord_handle.set_browser_mode(browser_mode_enabled);
+        state
     }
 
     // App Rules Methods
@@ -649,6 +657,8 @@ impl AppState {
         {
             let mut inner = self.inner.write().await;
             let was_enabled = inner.settings.global_enabled;
+            let browser_mode_changed =
+                inner.settings.browser_mode_enabled != settings.browser_mode_enabled;
             let previous_id = effective_discord_application_id(
                 inner.settings.use_custom_discord_application_id,
                 &inner.settings.discord_application_id,
@@ -662,6 +672,11 @@ impl AppState {
                 inner.current_client_id = application_id;
             }
 
+            self.discord_handle.set_default_client_id(application_id);
+            if browser_mode_changed {
+                self.discord_handle.set_browser_mode(settings.browser_mode_enabled);
+            }
+
             let store = self
                 .app_handle
                 .store("settings.json")
@@ -671,6 +686,13 @@ impl AppState {
 
             if was_enabled && !settings.global_enabled {
                 self.discord_handle.send(EngineCommand::ClearActivity);
+            } else if browser_mode_changed && settings.global_enabled {
+                if let Some(presence) = &inner.current_presence {
+                    self.discord_handle.send(EngineCommand::SetActivity {
+                        client_id: inner.current_client_id,
+                        data: presence.clone(),
+                    });
+                }
             } else if changed_id && uses_shared_id && settings.global_enabled {
                 if let Some(presence) = &inner.current_presence {
                     self.discord_handle.send(EngineCommand::SetActivity {
