@@ -215,7 +215,11 @@ fn is_linux_background_process(name: &str) -> bool {
         "gnome-session",
         "gcr-",
     ];
-    EXACT.contains(&name) || PREFIXES.iter().any(|prefix| name.starts_with(prefix))
+    EXACT.contains(&name)
+        || PREFIXES.iter().any(|prefix| name.starts_with(prefix))
+        || name.contains("crashpad_handler")
+        || name.ends_with("-crash-handler")
+        || name.ends_with("_crash_handler")
 }
 
 #[cfg(all(test, target_os = "linux"))]
@@ -231,6 +235,8 @@ mod tests {
         assert!(is_linux_background_process("qtwebengineprocess"));
         assert!(is_linux_background_process("chrome_crashpad_handler"));
         assert!(is_linux_background_process("crashpad_handler"));
+        assert!(is_linux_background_process("another-app-crash-handler"));
+        assert!(is_linux_background_process("another_app_crash_handler"));
         assert!(!is_linux_background_process("firefox"));
         assert!(!is_linux_background_process("gnome-text-editor"));
         assert!(!is_linux_background_process("code"));
