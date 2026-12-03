@@ -11,7 +11,10 @@ const appCatalog = APP_CATALOG_JSON as AppDefinition[];
 /** The catalog name for a known executable (e.g. `code` → `Visual Studio Code`). */
 function catalogName(processName: string): string | undefined {
   const exe = processName.toLowerCase();
-  return appCatalog.find((app) => app.executables.includes(exe))?.name;
+  return appCatalog.find(
+    (app) =>
+      app.executables.includes(exe) || app.linux_executables?.includes(exe),
+  )?.name;
 }
 
 /** Names a running process after its catalog app so it can be found by that name. */
