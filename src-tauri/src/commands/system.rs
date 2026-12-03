@@ -1,5 +1,7 @@
 use crate::models::types::AppError;
 use crate::services::detection_status::PlatformStatus;
+#[cfg(target_os = "linux")]
+use std::path::Path;
 
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct SystemProcessInfo {
@@ -100,7 +102,6 @@ fn list_processes() -> Vec<SystemProcessInfo> {
 fn list_processes() -> Vec<SystemProcessInfo> {
     use crate::services::linux::process::exe_path;
     use std::os::unix::fs::MetadataExt;
-    use std::path::Path;
 
     let Ok(my_uid) = std::fs::metadata("/proc/self").map(|m| m.uid()) else {
         return Vec::new();
