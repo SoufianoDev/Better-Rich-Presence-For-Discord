@@ -476,10 +476,13 @@ fn handle_client(stream: TcpStream, expected_token: String, handle: BrowserBridg
         Err(_) => return,
     };
     if let Ok(mut connections) = handle.shared.connections.lock() {
-        connections.insert(browser.clone(), NativeConnection {
-            generation,
-            writer: writer_clone,
-        });
+        connections.insert(
+            browser.clone(),
+            NativeConnection {
+                generation,
+                writer: writer_clone,
+            },
+        );
     }
 
     let _ = write_json_line(
@@ -512,7 +515,10 @@ fn handle_client(stream: TcpStream, expected_token: String, handle: BrowserBridg
 fn write_json_line(writer: &mut TcpStream, value: &Value) -> io::Result<()> {
     let bytes = serde_json::to_vec(value).map_err(io::Error::other)?;
     if bytes.len() > MAX_MESSAGE_SIZE {
-        return Err(io::Error::new(io::ErrorKind::InvalidData, "message exceeds size limit"));
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            "message exceeds size limit",
+        ));
     }
     writer.write_all(&bytes)?;
     writer.write_all(b"\n")?;
@@ -563,7 +569,10 @@ fn register_native_hosts(config_dir: &Path, executable: &Path) -> Result<Vec<Str
                     let host_dir = browser_dir.join("NativeMessagingHosts");
                     fs::create_dir_all(&host_dir).map_err(|error| error.to_string())?;
                     let manifest = chromium_manifest(&executable, name);
-                    write_json_file(&host_dir.join(format!("{NATIVE_HOST_NAME}.json")), &manifest)?;
+                    write_json_file(
+                        &host_dir.join(format!("{NATIVE_HOST_NAME}.json")),
+                        &manifest,
+                    )?;
                     installed.push(name.to_string());
                 }
             }
@@ -572,7 +581,10 @@ fn register_native_hosts(config_dir: &Path, executable: &Path) -> Result<Vec<Str
                 let host_dir = home.join(".mozilla/native-messaging-hosts");
                 fs::create_dir_all(&host_dir).map_err(|error| error.to_string())?;
                 let manifest = firefox_manifest(&executable, "firefox");
-                write_json_file(&host_dir.join(format!("{NATIVE_HOST_NAME}.json")), &manifest)?;
+                write_json_file(
+                    &host_dir.join(format!("{NATIVE_HOST_NAME}.json")),
+                    &manifest,
+                )?;
                 installed.push("firefox".to_string());
             }
         }
@@ -583,7 +595,10 @@ fn register_native_hosts(config_dir: &Path, executable: &Path) -> Result<Vec<Str
         let browsers = [
             ("chrome", "Software\\Google\\Chrome\\NativeMessagingHosts"),
             ("edge", "Software\\Microsoft\\Edge\\NativeMessagingHosts"),
-            ("brave", "Software\\BraveSoftware\\Brave-Browser\\NativeMessagingHosts"),
+            (
+                "brave",
+                "Software\\BraveSoftware\\Brave-Browser\\NativeMessagingHosts",
+            ),
             ("vivaldi", "Software\\Vivaldi\\NativeMessagingHosts"),
             ("firefox", "Software\\Mozilla\\NativeMessagingHosts"),
         ];
@@ -638,7 +653,9 @@ fn register_windows_manifest(registry_base: &str, manifest_path: &Path) -> Resul
 
     let hkcu = RegKey::predef(HKEY_CURRENT_USER);
     let key_path = format!("{registry_base}\\{NATIVE_HOST_NAME}");
-    let (key, _) = hkcu.create_subkey(key_path).map_err(|error| error.to_string())?;
+    let (key, _) = hkcu
+        .create_subkey(key_path)
+        .map_err(|error| error.to_string())?;
     key.set_value("", &manifest_path.to_string_lossy().to_string())
         .map_err(|error| error.to_string())
 }
@@ -704,14 +721,22 @@ fn read_native_frame(reader: &mut impl Read) -> io::Result<Option<Vec<u8>>> {
     while read < header.len() {
         match reader.read(&mut header[read..])? {
             0 if read == 0 => return Ok(None),
-            0 => return Err(io::Error::new(io::ErrorKind::UnexpectedEof, "truncated frame header")),
+            0 => {
+                return Err(io::Error::new(
+                    io::ErrorKind::UnexpectedEof,
+                    "truncated frame header",
+                ))
+            }
             count => read += count,
         }
     }
 
     let size = u32::from_le_bytes(header) as usize;
     if size == 0 || size > MAX_MESSAGE_SIZE {
-        return Err(io::Error::new(io::ErrorKind::InvalidData, "invalid Native Messaging frame size"));
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            "invalid Native Messaging frame size",
+        ));
     }
     let mut payload = vec![0u8; size];
     reader.read_exact(&mut payload)?;
@@ -726,9 +751,19 @@ fn forward_from_browser(mut stream: TcpStream) -> Result<(), String> {
             Ok(Some(payload)) => {
                 let message: Value = serde_json::from_slice(&payload)
                     .map_err(|error| format!("Invalid browser message: {error}"))?;
-                let kind = message.get("type").and_then(Value::as_str).unwrap_or_default();
+                let kind = message
+                    .get("type")
+                    .and_then(Value::as_str)
+                    .unwrap_or_default();
                 if message.get("protocolVersion").and_then(Value::as_u64) != Some(PROTOCOL_VERSION)
-                    || !matches!(kind, "hello" | "tab-state" | "target-selected" | "target-unavailable" | "activity-result")
+                    || !matches!(
+                        kind,
+                        "hello"
+                            | "tab-state"
+                            | "target-selected"
+                            | "target-unavailable"
+                            | "activity-result"
+                    )
                 {
                     continue;
                 }
@@ -744,7 +779,10 @@ fn forward_from_browser(mut stream: TcpStream) -> Result<(), String> {
     }
 }
 
-fn forward_to_browser(stream: TcpStream, input_done: std::sync::mpsc::Receiver<Result<(), String>>) {
+fn forward_to_browser(
+    stream: TcpStream,
+    input_done: std::sync::mpsc::Receiver<Result<(), String>>,
+) {
     let _ = stream.set_read_timeout(Some(Duration::from_millis(250)));
     let mut reader = BufReader::new(stream);
     let stdout = io::stdout();
@@ -771,7 +809,12 @@ fn forward_to_browser(stream: TcpStream, input_done: std::sync::mpsc::Receiver<R
                 }
             }
             Ok(_) => break,
-            Err(error) if matches!(error.kind(), io::ErrorKind::WouldBlock | io::ErrorKind::TimedOut) => {
+            Err(error)
+                if matches!(
+                    error.kind(),
+                    io::ErrorKind::WouldBlock | io::ErrorKind::TimedOut
+                ) =>
+            {
                 if input_done.try_recv().is_ok() {
                     break;
                 }
