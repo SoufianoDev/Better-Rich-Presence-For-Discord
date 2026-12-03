@@ -1,39 +1,60 @@
-# Browser Mode feasibility
+# Browser Mode
 
-Status: not implemented. Do not expose Browser Mode as available until its transport is implemented and verified against a browser-only Discord account.
+Status: experimental implementation in progress. The extension and desktop Native Messaging transport are present, but Browser Mode is not yet considered release-ready until it passes real browser end-to-end tests.
 
-## What the existing RPC transport can do
+## Why the desktop RPC transport is not enough
 
-The current app publishes presence through Discord's local IPC/RPC client. That transport talks to a running Discord desktop client; it does not provide an API for enumerating Discord Web tabs, identifying which account is signed into a tab, or selecting a tab as the presence source.
+The existing Discord RPC connection talks to Discord Desktop. It cannot discover Discord Web tabs, choose a browser account, or publish directly to a browser session. Browser Mode therefore uses the companion extension:
 
-## Official alternative: Discord Social SDK
+[Discord Web Rich Presence Extension](https://github.com/SoufianoDev/Discord-Web-Rich-Presence-Extension)
 
-Discord documents an authenticated Social SDK flow with OAuth authorization and a `sdk.social_layer_presence` scope. Its presence API updates the current authenticated user. This could provide an account-level browser-only mode without reading browser cookies, local storage, message contents, or browsing history.
+## Architecture
 
-This route has prerequisites that are not satisfied by the current repository alone:
+```text
+Better Rich Presence
+  └─ BrowserBridge (loopback TCP + per-install secret)
+       └─ Native Messaging host (same desktop executable)
+            └─ Browser extension background
+                 └─ selected Discord Web tab
+                      └─ LOCAL_ACTIVITY_UPDATE dispatcher
+```
 
-- Social SDK must be enabled for the Discord application through the Developer Portal.
-- The portal requires an integration submission before it exposes the platform SDK binaries.
-- Desktop OAuth requires a registered redirect URI such as `http://127.0.0.1/callback`.
-- The SDK binaries are distributed separately and must be supplied to the build; they are not vendored by the Rust bindings.
-- The actual application must be tested to confirm that Discord approves this non-game integration and that authenticated presence works while the user has only Discord Web open.
+The native host is not a separate user-facing Bridge application. It is a mode of the desktop executable, launched by Chrome-family browsers or Firefox through the Native Messaging protocol.
 
-The SDK's unauthenticated RPC path is not a solution for browser-only use: Discord documents that it requires a running Discord desktop client and does not support web clients.
+Supported targets: Chrome, Edge, Brave, Vivaldi, and Firefox. The app registers host manifests for detected browser profiles. Chromium host manifests whitelist the extension's fixed ID; Firefox whitelists its fixed add-on ID.
 
-## What this means for the requested UX
+## Discord Web integration limitation
 
-An OAuth-based mode would identify the Discord account by the account that explicitly authorizes the app, then show that verified identity in Settings. It would not inspect open browser tabs, lock a particular tab, or fail over between tabs. Those tab-specific behaviors require a browser integration surface such as an extension/content script or a browser debugging interface explicitly enabled by the user.
+Discord does not provide a public Rich Presence API for arbitrary browser extensions. The extension locates Discord Web's internal Webpack module cache and dispatches `LOCAL_ACTIVITY_UPDATE`, following the broad approach used by community projects such as [Vencord's arRPC client](https://github.com/Vendicated/Vencord/blob/main/src/plugins/arRPC.web/index.tsx).
 
-Do not read or extract browser session tokens, cookies, or local storage. Do not infer an account from a username typed into a field; display the identity returned by the authorized SDK session instead.
+This interface is undocumented and can change without notice. The adapter fails closed when it cannot find the required dispatcher. Do not add token extraction, cookie access, local-storage access, or message scraping as a fallback.
 
-## Decision
+## Account and tab selection
 
-Keep Desktop Mode as the only enabled connection mode for now. Treat Social SDK OAuth as the preferred no-extension/no-session-scraping experiment, but do not implement or advertise it as working until the app's Social SDK access is enabled, the SDK binaries are available for the supported platforms, and a real browser-only end-to-end test passes.
+The user selects a Discord Web tab in the extension popup and assigns an account label. The label is a local grouping hint; it is not authenticated or verified by Discord. Use the same label only for tabs signed into the same account.
 
-## Official references
+When the selected tab closes or navigates away from discord.com, the extension chooses another open tab with the same label. It never switches to a different label. The desktop app holds one active Browser Mode target across connected browsers and only fails over to another browser target with the same label.
 
-- [Discord Social SDK: Setting Rich Presence](https://discord.com/developers/docs/social-sdk/development-guides/setting-rich-presence)
-- [Discord Social SDK: OAuth2 scopes](https://discord.com/developers/docs/social-sdk/core-concepts/oauth2-scopes)
-- [Discord Social SDK: Getting started](https://discord.com/developers/docs/social-sdk/getting-started)
-- [Discord Social SDK: Client::Authorize](https://discord.com/developers/docs/social-sdk/classdiscordpp_1_1Client.html)
+The extension does not read Discord usernames, account IDs, cookies, tokens, message contents, local storage, or browsing history.
+
+## Transport and privacy
+
+- Native Messaging uses the browser's standard length-prefixed JSON framing.
+- The app stores a random per-install secret in its user configuration directory with owner-only permissions on Unix.
+- Native Messaging manifests whitelist the exact extension ID; wildcard origins are not used.
+- The extension is restricted to `https://discord.com/*`.
+- Activity strings and Application IDs are validated; images must use HTTPS.
+- Browser Mode and Desktop Mode are mutually exclusive. The app clears the previous transport before switching.
+
+## Validation status
+
+The extension's CI checks its protocol, manifest permissions, JavaScript syntax, and Chromium/Firefox packaging. The desktop CI checks the Linux frontend, Rust formatting/tests, and AppImage packaging.
+
+A passing CI build does not test Discord's live web-client internals. Real browser tests are still required for each browser, including login, activity rendering, timestamp display, tab close/failover, extension restart, app restart, and transport switching. Windows Native Messaging and browser GUI testing are also still required before calling Browser Mode stable.
+
+## Official and implementation references
+
 - [Discord RPC documentation](https://discord.com/developers/docs/topics/rpc)
+- [Chrome Native Messaging](https://developer.chrome.com/docs/extensions/develop/concepts/native-messaging)
+- [Firefox Native Messaging](https://developer.mozilla.org/en-US/docs/Mozilla/Add-ons/WebExtensions/Native_messaging)
+- [Vencord arRPC web adapter](https://github.com/Vendicated/Vencord/blob/main/src/plugins/arRPC.web/index.tsx)

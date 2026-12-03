@@ -103,7 +103,7 @@
 | **280+ Pre-Configured Apps & 390+ Icons** | Out-of-the-box catalog (`apps.json`) with full-color brand icons sourced from theSVG ([`docs/Icons.md`](docs/Icons.md)). |
 | **Claude Code Integration** | Live coding status via local HTTP lifecycle hooks with one-click setup in Settings. |
 | **Windows & Linux Support** | Native Win32 detection on Windows; X11, GNOME Wayland, Hyprland, Sway, and process-scan fallback on Linux. |
-| **Browser Activity** | Detects Discord Web from the foreground browser window title. No extension, remote debugging, background-tab scanning, or browser-to-app bridge. Other pages are shown generically. |
+| **Discord Web Browser Mode (Beta)** | Publish activity to a user-selected Discord Web tab through the companion extension and Native Messaging host. Account labels are assigned by the user, not verified by Discord. The page adapter uses undocumented Discord Web internals and may break after updates. It does not read tokens, cookies, messages, or browsing history. |
 | **Dynamic & Priority List Modes** | Follow the app in focus as you switch windows, or keep your highest-ranked app shown in Discord. Pick the mode at the top of the Apps tab; a tooltip explains each one. |
 | **Anti-Flicker & Idle Detection** | Smooth debounced transitions and automatic idle status when you step away. |
 | **In-App Updates** | Tells you when a new version is out and installs it, signature-checked, when you ask. Can be turned off in Settings. |
@@ -136,6 +136,17 @@ The app itself:
 3. **Open any supported app.** It appears on your Discord profile within moments. The **Now** tab previews exactly what your friends see.
 
 To show an app that is not in the catalog, add its executable in the **Apps** tab.
+
+### Discord Web Browser Mode (Beta)
+
+Browser Mode publishes to Discord Web instead of Discord Desktop:
+
+1. Install the companion [Discord Web Rich Presence Extension](https://github.com/SoufianoDev/Discord-Web-Rich-Presence-Extension) using its repository instructions.
+2. Open Discord Web in a supported browser and start Better Rich Presence.
+3. Enable **Use Discord Web** in **Settings → Discord**.
+4. Open the extension popup, select the Discord Web tab, and assign an account label. Use the same label only for tabs signed into the same account; Discord does not verify these labels.
+
+The desktop app registers its Native Messaging host for detected browser profiles. Browser Mode is experimental because it dispatches activity through undocumented Discord Web internals. It can stop working after Discord updates its web client.
 
 ### Discord Application ID
 
