@@ -135,6 +135,22 @@ pub fn detection_hint(
     idle: Option<IdleBackend>,
     tool_available: impl Fn(&str) -> bool,
 ) -> Option<String> {
+    detection_hint_with_install(
+        env,
+        window,
+        idle,
+        ExtensionInstallState::NotRequested,
+        tool_available,
+    )
+}
+
+fn detection_hint_with_install(
+    env: &SessionEnv,
+    window: Option<WindowBackend>,
+    idle: Option<IdleBackend>,
+    extension_install: ExtensionInstallState,
+    tool_available: impl Fn(&str) -> bool,
+) -> Option<String> {
     const RULES_ONLY: &str =
         "Until then, only apps from your rules are detected while they are running.";
     let mut parts: Vec<String> = Vec::new();
@@ -142,15 +158,11 @@ pub fn detection_hint(
     if window.is_none() {
         if env.wayland && env.gnome && !tool_available("busctl") {
             parts.push(format!(
-                "Focused-window detection on GNOME needs busctl (systemd). {}",
+                "GNOME focused-window detection needs the busctl D-Bus utility (provided by systemd). {}",
                 RULES_ONLY
             ));
         } else if env.wayland && env.gnome {
-            parts.push(format!(
-                "Install and enable the \"Focused Window D-Bus\" GNOME Shell extension \
-                 (extensions.gnome.org/extension/5592/focused-window-d-bus) to detect the focused window. {}",
-                RULES_ONLY
-            ));
+            parts.push(format!("{} {}", extension_install.hint(), RULES_ONLY));
         } else if env.x11 && !tool_available("xprop") {
             parts.push(format!(
                 "Install xprop (package x11-utils) to detect the focused window. {}",
@@ -318,12 +330,12 @@ impl LinuxDetector {
         detection_status::set(DetectionStatus {
             window_backend: Some(window_label.to_string()),
             idle_backend: idle_label.map(str::to_string),
-            hint: detection_hint(
+            hint: detection_hint_with_install(
                 &self.env,
                 self.window_backend,
                 self.idle_backend,
-                backends::command_available,
                 self.extension_install_state,
+                backends::command_available,
             ),
         });
     }
@@ -650,8 +662,7 @@ mod tests {
             |_| true,
         )
         .unwrap();
-        assert!(hint.contains("Focused Window D-Bus"));
-        assert!(hint.contains("extension/5592"));
+        assert!(hint.contains("request GNOME"));
         assert!(hint.contains("only apps from your rules"));
     }
 
