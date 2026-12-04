@@ -238,11 +238,7 @@ impl BrowserBridgeHandle {
         generation
     }
 
-    pub fn set_activity_publish_result(
-        &self,
-        generation: u64,
-        result: Result<(), String>,
-    ) {
+    pub fn set_activity_publish_result(&self, generation: u64, result: Result<(), String>) {
         if generation == 0 || !self.is_enabled() {
             return;
         }
@@ -756,7 +752,7 @@ pub fn start(
         active_target: Mutex::new(None),
         desktop_account_id: Mutex::new(None),
         last_error: Mutex::new(None),
-                publish_state: Mutex::new(ActivityPublishState::default()),
+        publish_state: Mutex::new(ActivityPublishState::default()),
         last_message_id: Mutex::new(None),
         installed_browsers,
         app_handle,

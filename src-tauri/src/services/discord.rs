@@ -613,15 +613,11 @@ impl DiscordManager {
 
             act
         }) {
-            Ok(_) => {
-                browser_bridge.set_activity_publish_result(publish_generation, Ok(()))
-            }
+            Ok(_) => browser_bridge.set_activity_publish_result(publish_generation, Ok(())),
             Err(e) => {
                 let message = e.to_string();
-                browser_bridge.set_activity_publish_result(
-                    publish_generation,
-                    Err(message.clone()),
-                );
+                browser_bridge
+                    .set_activity_publish_result(publish_generation, Err(message.clone()));
                 error!("Failed to set activity: {}", message);
             }
         }
