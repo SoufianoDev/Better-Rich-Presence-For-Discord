@@ -71,8 +71,14 @@ test("Browser Mode asks for an account when the extension is connected without a
   }))).toBe("browser-no-account");
 });
 
-test("Browser Mode verifies the account before claiming live", () => {
+test("Browser Mode waits for Desktop RPC before trying to verify account identity", () => {
   expect(getBandState(true, "Disconnected", disconnected, true, selected())).toBe(
+    "connecting",
+  );
+});
+
+test("Browser Mode verifies the account after Desktop RPC is ready", () => {
+  expect(getBandState(true, "Connected", connected, true, selected())).toBe(
     "browser-verifying",
   );
 });

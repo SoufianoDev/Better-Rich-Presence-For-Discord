@@ -5,6 +5,7 @@ interface ModeSelectorProps {
   browserMode: boolean;
   onChange: (browserMode: boolean) => void;
   browserStatus: BrowserBridgeStatus | null;
+  discordConnected: boolean;
   disabled?: boolean;
 }
 
@@ -13,6 +14,7 @@ export function ModeSelector({
   browserMode,
   onChange,
   browserStatus,
+  discordConnected,
   disabled = false,
 }: ModeSelectorProps) {
   const desktopRef = useRef<HTMLButtonElement>(null);
@@ -51,6 +53,8 @@ export function ModeSelector({
     } else if (!hasTarget) {
       hint =
         "Open Discord Web and select the signed-in account in the extension popup.";
+    } else if (!discordConnected) {
+      hint = "Waiting for Discord Desktop to connect. Account matching starts when its RPC connection is ready.";
     } else if (browserStatus?.account_matches_desktop === null) {
       hint = "Checking that the Discord Web account matches Discord Desktop…";
     } else if (browserStatus?.publish_error) {

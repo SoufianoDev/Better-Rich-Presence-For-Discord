@@ -34,12 +34,13 @@ export function getBandState(
     if (browserStatus.account_matches_desktop === false) {
       return "account-mismatch";
     }
+    // The Desktop account cannot be verified until its RPC READY event arrives.
+    if (!connection.connected) return "connecting";
     if (browserStatus.account_matches_desktop !== true) {
       return "browser-verifying";
     }
     // The Discord desktop RPC socket is only a prerequisite. "Live" requires
     // a successful SET_ACTIVITY response from Discord for the active target.
-    if (!connection.connected) return "connecting";
     if (browserStatus.publish_error) return "browser-publish-failed";
     return browserStatus.activity_published ? "live" : "browser-publishing";
   }

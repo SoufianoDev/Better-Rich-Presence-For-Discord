@@ -172,6 +172,7 @@ function App() {
         browserMode={settings?.browser_mode_enabled ?? false}
         onChange={handleBrowserModeChange}
         browserStatus={browserStatus}
+        discordConnected={connectionInfo.connected}
       />
 
       {/* ── Update banner: only while a newer version is on offer ── */}
