@@ -134,6 +134,13 @@ struct NativeConnection {
     last_seen: Instant,
 }
 
+#[derive(Debug, Default)]
+struct ActivityPublishState {
+    generation: u64,
+    published: bool,
+    error: Option<String>,
+}
+
 struct BridgeShared {
     enabled: AtomicBool,
     connected_generation: AtomicU64,
@@ -143,8 +150,7 @@ struct BridgeShared {
     active_target: Mutex<Option<SelectedTarget>>,
     desktop_account_id: Mutex<Option<String>>,
     last_error: Mutex<Option<String>>,
-    activity_published: AtomicBool,
-    publish_error: Mutex<Option<String>>,
+    publish_state: Mutex<ActivityPublishState>,
     last_message_id: Mutex<Option<String>>,
     installed_browsers: Vec<String>,
     app_handle: AppHandle,
@@ -214,40 +220,51 @@ impl BrowserBridgeHandle {
         self.emit_status();
     }
 
-    pub fn begin_activity_publish(&self) {
+    /// Begin a new RPC publish and return its generation token. Late responses
+    /// from older targets or modes are ignored.
+    pub fn begin_activity_publish(&self) -> u64 {
         if !self.is_enabled() {
-            return;
+            return 0;
         }
-        self.reset_activity_publish_state();
+        let generation = if let Ok(mut state) = self.shared.publish_state.lock() {
+            state.generation = state.generation.wrapping_add(1);
+            state.published = false;
+            state.error = None;
+            state.generation
+        } else {
+            return 0;
+        };
         self.emit_status();
+        generation
     }
 
-    pub fn set_activity_publish_result(&self, result: Result<(), String>) {
-        if !self.is_enabled() {
+    pub fn set_activity_publish_result(
+        &self,
+        generation: u64,
+        result: Result<(), String>,
+    ) {
+        if generation == 0 || !self.is_enabled() {
             return;
         }
-        match result {
-            Ok(()) => {
-                self.shared
-                    .activity_published
-                    .store(true, Ordering::Release);
-                if let Ok(mut error) = self.shared.publish_error.lock() {
-                    *error = None;
-                }
-            }
+        let error_message = match result {
+            Ok(()) => None,
             Err(message) => {
-                self.shared
-                    .activity_published
-                    .store(false, Ordering::Release);
                 let message = sanitize_text(Some(&message), 160);
-                if let Ok(mut error) = self.shared.publish_error.lock() {
-                    *error = Some(if message.is_empty() {
-                        "Discord rejected the Rich Presence activity".to_string()
-                    } else {
-                        message
-                    });
-                }
+                Some(if message.is_empty() {
+                    "Discord rejected the Rich Presence activity".to_string()
+                } else {
+                    message
+                })
             }
+        };
+        if let Ok(mut state) = self.shared.publish_state.lock() {
+            if state.generation != generation {
+                return;
+            }
+            state.published = error_message.is_none();
+            state.error = error_message;
+        } else {
+            return;
         }
         self.emit_status();
     }
@@ -258,11 +275,10 @@ impl BrowserBridgeHandle {
     }
 
     fn reset_activity_publish_state(&self) {
-        self.shared
-            .activity_published
-            .store(false, Ordering::Release);
-        if let Ok(mut error) = self.shared.publish_error.lock() {
-            *error = None;
+        if let Ok(mut state) = self.shared.publish_state.lock() {
+            state.generation = state.generation.wrapping_add(1);
+            state.published = false;
+            state.error = None;
         }
     }
 
@@ -300,13 +316,12 @@ impl BrowserBridgeHandle {
             active.as_ref().map(|target| target.account_id.as_str()),
             desktop_account_id.as_deref(),
         );
-        let activity_published = self.shared.activity_published.load(Ordering::Acquire);
-        let publish_error = self
+        let (activity_published, publish_error) = self
             .shared
-            .publish_error
+            .publish_state
             .lock()
-            .ok()
-            .and_then(|error| error.clone());
+            .map(|state| (state.published, state.error.clone()))
+            .unwrap_or_default();
 
         BrowserBridgeStatus {
             enabled,
@@ -699,8 +714,7 @@ impl BrowserBridgeHandle {
                 active_target: Mutex::new(None),
                 desktop_account_id: Mutex::new(None),
                 last_error: Mutex::new(None),
-                activity_published: AtomicBool::new(false),
-                publish_error: Mutex::new(None),
+                publish_state: Mutex::new(ActivityPublishState::default()),
                 last_message_id: Mutex::new(None),
                 installed_browsers: Vec::new(),
                 app_handle,
@@ -742,8 +756,7 @@ pub fn start(
         active_target: Mutex::new(None),
         desktop_account_id: Mutex::new(None),
         last_error: Mutex::new(None),
-        activity_published: AtomicBool::new(false),
-        publish_error: Mutex::new(None),
+                publish_state: Mutex::new(ActivityPublishState::default()),
         last_message_id: Mutex::new(None),
         installed_browsers,
         app_handle,

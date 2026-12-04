@@ -578,7 +578,7 @@ impl DiscordManager {
         };
 
         debug!("Updating Discord Rich Presence for {}", app_label);
-        browser_bridge.begin_activity_publish();
+        let publish_generation = browser_bridge.begin_activity_publish();
 
         match client.set_activity(|mut act| {
             // Discord ignores a `name` override and always titles the activity with
@@ -613,10 +613,15 @@ impl DiscordManager {
 
             act
         }) {
-            Ok(_) => browser_bridge.set_activity_publish_result(Ok(())),
+            Ok(_) => {
+                browser_bridge.set_activity_publish_result(publish_generation, Ok(()))
+            }
             Err(e) => {
                 let message = e.to_string();
-                browser_bridge.set_activity_publish_result(Err(message.clone()));
+                browser_bridge.set_activity_publish_result(
+                    publish_generation,
+                    Err(message.clone()),
+                );
                 error!("Failed to set activity: {}", message);
             }
         }
