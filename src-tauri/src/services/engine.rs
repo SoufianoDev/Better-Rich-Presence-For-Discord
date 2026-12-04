@@ -640,10 +640,15 @@ impl PresenceEngine {
                     rate_limit_task = None;
                     if let Some((client_id, pending_data, source)) = self.pending_presence.take() {
                         let settings = self.app_state.get_settings().await;
-                        let browser_enabled = self.app_state.discord_handle.browser_status().enabled;
+                        let browser_status = self.app_state.discord_handle.browser_status();
                         let source_matches = match source {
-                            PresenceSource::Window => !browser_enabled,
-                            PresenceSource::Browser => browser_enabled,
+                            PresenceSource::Window => !browser_status.enabled,
+                            PresenceSource::Browser => {
+                                browser_status.enabled
+                                    && browser_status.active_browser.is_some()
+                                    && browser_status.target_tab_id.is_some()
+                                    && browser_status.account_matches_desktop == Some(true)
+                            }
                         };
                         if source_matches {
                             self.commit_presence(client_id, pending_data, settings.global_enabled).await;
