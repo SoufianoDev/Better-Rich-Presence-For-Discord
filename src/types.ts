@@ -36,8 +36,12 @@ export interface ConnectionInfo {
 }
 
 export interface Settings {
-  /** User-owned Discord Application ID, held in memory for this session only. */
+  /** User-owned Discord Application ID, saved locally when custom mode is selected. */
   discord_application_id: string;
+  /** Whether to use the user's application instead of the original one. */
+  use_custom_discord_application_id: boolean;
+  /** Publish activity to the selected Discord Web tab instead of Discord Desktop. */
+  browser_mode_enabled: boolean;
   global_enabled: boolean;
   idle_enabled: boolean;
   idle_threshold_minutes: number;
@@ -148,4 +152,13 @@ export interface DiscordUser {
   id: string;
   username: string;
   avatar_url: string;
+}
+
+export interface BrowserBridgeStatus {
+  enabled: boolean;
+  connected_browsers: string[];
+  active_browser: string | null;
+  target_tab_id: number | null;
+  account_name: string | null;
+  installed_browsers: string[];
 }

@@ -9,7 +9,7 @@ use crate::models::types::{AppState, EngineEvent};
 use crate::services::detection_status::{self, DetectionStatus};
 use log::debug;
 use tokio::sync::mpsc::Sender;
-use tokio::time::{interval, Duration};
+use tokio::time::{interval, Duration, Instant};
 
 /// A detected window: `(process_name, exe_path, aliases, window_title, is_prioritized, foreground_app)`.
 type WindowSnapshot = (
@@ -20,6 +20,13 @@ type WindowSnapshot = (
     bool,
     Option<String>,
 );
+
+const WINDOW_LOSS_GRACE: Duration = Duration::from_secs(3);
+
+fn window_loss_expired(since: &mut Option<Instant>, now: Instant) -> bool {
+    let started = *since.get_or_insert(now);
+    now.duration_since(started) >= WINDOW_LOSS_GRACE
+}
 
 /// Spawns a tokio task that polls for window and idle changes.
 pub fn start_window_watcher(tx: Sender<EngineEvent>, app_state: AppState) {
@@ -51,6 +58,7 @@ pub fn start_window_watcher(tx: Sender<EngineEvent>, app_state: AppState) {
         // `Some(minutes)` while idle, so every new idle minute is reported.
         let mut last_idle_minutes: Option<u32> = None;
         let mut keeping_last_window = false;
+        let mut missing_window_since = None;
 
         let mut ticker = interval(Duration::from_secs(2));
 
@@ -139,7 +147,7 @@ pub fn start_window_watcher(tx: Sender<EngineEvent>, app_state: AppState) {
             }
 
             if keep_last_window {
-                // No event: the engine keeps the presence it already has.
+                missing_window_since = None;
             } else if let Some((
                 process_name,
                 exe_path,
@@ -189,8 +197,10 @@ pub fn start_window_watcher(tx: Sender<EngineEvent>, app_state: AppState) {
                     last_exe_path = exe_path;
                     last_window_title = window_title;
                 }
-            } else if !last_process_name.is_empty() {
-                debug!("No active window detected");
+            } else if !last_process_name.is_empty()
+                && window_loss_expired(&mut missing_window_since, Instant::now())
+            {
+                debug!("No active window detected after grace period");
                 let _ = tx
                     .send(EngineEvent::WindowChanged {
                         process_name: String::new(),
@@ -201,9 +211,10 @@ pub fn start_window_watcher(tx: Sender<EngineEvent>, app_state: AppState) {
                         foreground_app: None,
                     })
                     .await;
-                last_process_name = String::new();
+                last_process_name.clear();
                 last_exe_path = None;
-                last_window_title = String::new();
+                last_window_title.clear();
+                missing_window_since = None;
             }
         }
     });
@@ -435,5 +446,22 @@ mod win32 {
 
         // Fallback to foreground if no matching priority app
         foreground.map(|(p, exe, t)| (p, exe, t, false, None))
+    }
+}
+
+#[cfg(test)]
+mod window_loss_tests {
+    use super::*;
+
+    #[test]
+    fn transient_window_gaps_do_not_clear_presence() {
+        let start = Instant::now();
+        let mut missing = None;
+        assert!(!window_loss_expired(&mut missing, start));
+        assert!(!window_loss_expired(
+            &mut missing,
+            start + Duration::from_secs(2)
+        ));
+        assert!(window_loss_expired(&mut missing, start + WINDOW_LOSS_GRACE));
     }
 }

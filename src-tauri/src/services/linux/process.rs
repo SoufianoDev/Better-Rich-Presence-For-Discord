@@ -282,15 +282,30 @@ pub fn pick_priority_rule(
 }
 
 /// Lists running processes from `/proc`, caching each PID's name.
+pub fn parse_proc_stat_starttime(stat: &str) -> Option<u64> {
+    stat.rsplit_once(')')?
+        .1
+        .split_whitespace()
+        .nth(19)?
+        .parse()
+        .ok()
+}
+
+fn proc_starttime(pid: u32) -> Option<u64> {
+    let stat = std::fs::read_to_string(format!("/proc/{pid}/stat")).ok()?;
+    parse_proc_stat_starttime(&stat)
+}
+
 #[derive(Default)]
 pub struct ProcessScanner {
-    names: HashMap<u32, String>,
+    names: HashMap<u32, (u64, String)>,
 }
 
 impl ProcessScanner {
-    /// Returns `(pid, name)` for every visible process. Names of PIDs seen on
-    /// the previous scan are reused; PIDs that are gone are dropped.
     pub fn scan(&mut self) -> Vec<(u32, String)> {
+        let Ok(uid) = std::fs::metadata("/proc/self").map(|metadata| metadata.uid()) else {
+            return Vec::new();
+        };
         let Ok(entries) = std::fs::read_dir("/proc") else {
             return Vec::new();
         };
@@ -300,24 +315,28 @@ impl ProcessScanner {
             let Some(pid) = entry
                 .file_name()
                 .to_str()
-                .and_then(|s| s.parse::<u32>().ok())
+                .and_then(|name| name.parse::<u32>().ok())
             else {
                 continue;
             };
+            if entry.metadata().map(|metadata| metadata.uid()).ok() != Some(uid) {
+                continue;
+            }
+
+            let starttime = proc_starttime(pid).unwrap_or(0);
             let name = match self.names.remove(&pid) {
-                Some(name) => name,
-                None => match process_name(pid) {
+                Some((cached_start, name)) if starttime != 0 && cached_start == starttime => name,
+                _ => match process_name(pid) {
                     Some(name) => name,
                     None => continue,
                 },
             };
-            current.insert(pid, name);
+            current.insert(pid, (starttime, name));
         }
         self.names = current;
-
         self.names
             .iter()
-            .map(|(pid, name)| (*pid, name.clone()))
+            .map(|(pid, (_, name))| (*pid, name.clone()))
             .collect()
     }
 }
@@ -502,5 +521,30 @@ mod tests {
         // Second scan reuses the cache and still lists the process.
         let second = scanner.scan();
         assert!(second.iter().any(|(pid, _)| *pid == me));
+    }
+}
+
+#[cfg(test)]
+mod proc_starttime_tests {
+    use super::*;
+
+    #[test]
+    fn parses_starttime_after_a_process_name_with_spaces() {
+        let fields = (0..18)
+            .map(|i| format!("{}", i + 1))
+            .collect::<Vec<_>>()
+            .join(" ");
+        let stat = format!("42 (process name) S {fields} 987654");
+        assert_eq!(parse_proc_stat_starttime(&stat), Some(987654));
+    }
+
+    #[test]
+    fn invalid_starttime_returns_none() {
+        let fields = (0..18)
+            .map(|i| format!("{}", i + 1))
+            .collect::<Vec<_>>()
+            .join(" ");
+        let stat = format!("42 (process name) S {fields} invalid");
+        assert_eq!(parse_proc_stat_starttime(&stat), None);
     }
 }

@@ -4,7 +4,19 @@ import { DetectionDetails, DetectionHint } from "../components/DetectionStatus";
 import { Toggle } from "../components/Toggle";
 import { describeUpdate, isInstalling } from "../components/UpdateBanner";
 import { usePlatformStatus } from "../hooks/usePlatformStatus";
+import { useBrowserBridgeStatus } from "../hooks/useBrowserBridgeStatus";
 import { Settings as SettingsType, UpdateStatus } from "../types";
+
+const BROWSER_NAMES: Record<string, string> = {
+  chrome: "Chrome",
+  edge: "Microsoft Edge",
+  brave: "Brave",
+  vivaldi: "Vivaldi",
+  firefox: "Firefox",
+};
+
+const browserNames = (browsers: string[]) =>
+  browsers.map((browser) => BROWSER_NAMES[browser] ?? browser).join(", ");
 
 /**
  * Settings edited on this view. `global_enabled` (Share switch) and `priority_mode_enabled`
@@ -12,6 +24,8 @@ import { Settings as SettingsType, UpdateStatus } from "../types";
  */
 const EDITABLE_KEYS: (keyof SettingsType)[] = [
   "discord_application_id",
+  "use_custom_discord_application_id",
+  "browser_mode_enabled",
   "autostart_enabled",
   "claude_code_enabled",
   "claude_code_timeout_minutes",
@@ -142,6 +156,7 @@ export function Settings({ settings, onSave, update }: SettingsProps) {
   const [isSaving, setIsSaving] = useState(false);
   const [justSaved, setJustSaved] = useState(false);
   const platformStatus = usePlatformStatus();
+  const browserBridge = useBrowserBridgeStatus();
 
   useEffect(() => {
     if (settings && !draft) setDraft(settings);
@@ -160,7 +175,7 @@ export function Settings({ settings, onSave, update }: SettingsProps) {
 
   const isDirty = EDITABLE_KEYS.some((key) => draft[key] !== settings[key]);
   const applicationIdInvalid =
-    draft.discord_application_id.trim() !== "" &&
+    draft.use_custom_discord_application_id &&
     !/^\d{17,20}$/.test(draft.discord_application_id.trim());
 
   const handleSave = async () => {
@@ -202,34 +217,88 @@ export function Settings({ settings, onSave, update }: SettingsProps) {
 
       <Group title="Discord">
         <SettingRow
-          label="Discord Application ID"
-          description="Use an application you own. The ID is kept in memory for this session only and is not saved to disk."
+          label="Use my own Discord Application ID"
+          description="Off: use this fork's build-time Application ID. On: use your own application from Discord Developer Portal."
         >
-          <input
-            aria-label="Discord Application ID"
-            className="w-36 text-right neo-input text-[13px] py-1 pl-2 pr-1"
-            style={{ borderRadius: "6px" }}
-            type="password"
-            inputMode="numeric"
-            autoComplete="off"
-            maxLength={20}
-            placeholder="Required"
-            value={draft.discord_application_id}
-            onChange={(e) =>
-              set("discord_application_id", e.target.value.replace(/\D/g, "").slice(0, 20))
-            }
+          <Toggle
+            label="Use my own Discord Application ID"
+            checked={draft.use_custom_discord_application_id}
+            onChange={(v) => set("use_custom_discord_application_id", v)}
           />
         </SettingRow>
+        {draft.use_custom_discord_application_id && (
+          <SettingRow
+            label="Custom Application ID"
+            description="Copy the Application ID from your app's General Information page. Saved locally."
+          >
+            <input
+              aria-label="Custom Discord Application ID"
+              className="w-36 text-right neo-input text-[13px] py-1 pl-2 pr-1"
+              style={{ borderRadius: "6px" }}
+              type="text"
+              inputMode="numeric"
+              autoComplete="off"
+              maxLength={20}
+              placeholder="17–20 digits"
+              value={draft.discord_application_id}
+              onChange={(e) =>
+                set("discord_application_id", e.target.value.replace(/\D/g, "").slice(0, 20))
+              }
+            />
+          </SettingRow>
+        )}
         {applicationIdInvalid && (
           <p className="pb-3 text-[12px] font-semibold text-red-600">
             Enter a valid 17–20 digit Application ID.
           </p>
         )}
-        {!draft.discord_application_id.trim() && (
+        {!draft.use_custom_discord_application_id && (
           <p className="pb-3 text-[12px] leading-snug text-muted-ink">
-            Rich Presence stays disconnected until you enter your own Application ID. You will need to enter it again after restarting the app.
+            Using this fork's shared Application ID. Development builds without a configured ID need your own ID to connect; your saved custom ID is kept when this switch is off.
           </p>
         )}
+        <SettingRow
+          label="Use Discord Web"
+          description="Browser Mode sends activity to the selected Discord Web tab through the extension. Desktop Mode is used when this is off."
+        >
+          <Toggle
+            label="Use Discord Web"
+            checked={draft.browser_mode_enabled}
+            onChange={(v) => set("browser_mode_enabled", v)}
+          />
+        </SettingRow>
+        <p className="pb-3 text-[12px] leading-snug text-muted-ink">
+          Browser Mode requires the Discord Web extension. The desktop app registers its Native Messaging host for supported browsers automatically.
+        </p>
+        <div className="pb-3 flex flex-col gap-1 text-[12px] leading-snug text-muted-ink">
+          <p>
+            <span className="font-semibold text-ink">Registered browsers:</span>{" "}
+            {browserBridge
+              ? browserBridge.installed_browsers.length
+                ? browserNames(browserBridge.installed_browsers)
+                : "No supported browser profile detected"
+              : "Checking…"}
+          </p>
+          <p>
+            <span className="font-semibold text-ink">Extension connection:</span>{" "}
+            {browserBridge?.connected_browsers.length
+              ? `Connected to ${browserNames(browserBridge.connected_browsers)}`
+              : "Waiting for the extension"}
+          </p>
+          <p>
+            <span className="font-semibold text-ink">Selected target:</span>{" "}
+            {browserBridge?.active_browser && browserBridge.target_tab_id !== null
+              ? `${BROWSER_NAMES[browserBridge.active_browser] ?? browserBridge.active_browser} · tab ${browserBridge.target_tab_id}`
+              : "No Discord Web tab selected"}
+          </p>
+          {browserBridge?.active_browser && (
+            <p>
+              <span className="font-semibold text-ink">Discord account:</span>{" "}
+              {browserBridge.account_name || "Account identity unavailable"}
+            </p>
+          )}
+          <p>Install the extension in a registered browser, open Discord Web, then select the signed-in account from the extension popup. Matching and failover use Discord’s numeric user ID; the displayed name is for identification only.</p>
+        </div>
       </Group>
 
       <Group title="Claude Code">

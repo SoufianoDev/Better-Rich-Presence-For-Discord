@@ -3,22 +3,30 @@
 ## Current branch
 
 - Repository: `SoufianoDev/Better-Rich-Presence-For-Discord`
-- Active follow-up branch: `fix/linux-wayland-ide-detection`
-- Pull request: [#2](https://github.com/SoufianoDev/Better-Rich-Presence-For-Discord/pull/2)
-- Base branch: `main` at `2a6473a34f117cc195ecbcc365833c146741bedd`
-- Do not merge PR #2 until its CI checks pass and the Linux detection changes are reviewed.
+- Active follow-up branch: `feat/persistent-discord-application-id`
+- Pull request: [#3](https://github.com/SoufianoDev/Better-Rich-Presence-For-Discord/pull/3)
+- Base branch: `main`
+- PR #3 is intentionally left open; do not merge it without explicit approval.
 - This is a fork of the MIT-licensed Better Rich Presence project by João Camilo Mallmann. Keep the upstream MIT copyright and license notice.
 
 ## Implemented
 
-- Browser activity uses the existing foreground-window watcher and browser window title. It recognizes Discord Web and publishes the generic label `Using Discord Web`; all other browser pages publish `Browsing the web`. Browser titles are redacted from local logs.
-- No browser extension, Native Messaging host, remote-debugging port, CDP, WebDriver BiDi, or background-tab enumeration is used. Only the focused window is observed, so multiple browsers and tabs do not create duplicate presences or additional polling loops.
-- Discord RPC continues through local Discord Desktop IPC using `discord-presence`.
-- Removed the undocumented Discord REST application-metadata lookup.
-- The upstream Application ID was removed from the bundled catalog and Rust defaults. Users must enter an Application ID for an application they own. It is held in process memory only, cleared before settings are persisted, and never logged.
-- The RPC thread stays idle until a user-provided Application ID is configured.
+- Desktop Mode and Browser Mode use mutually exclusive activity transports. Desktop Mode uses Discord Desktop IPC; Browser Mode routes activity to one selected Discord Web tab through the companion extension.
+- The desktop executable includes the Native Messaging host. It registers exact extension origins for detected Chrome, Edge, Brave, Vivaldi, and Firefox profiles, then authenticates the host over loopback TCP with a per-install random token stored with owner-only permissions on Unix.
+- The companion [Discord Web Rich Presence Extension](https://github.com/SoufianoDev/Discord-Web-Rich-Presence-Extension) discovers Discord Web tabs, reads the signed-in user ID and display name from Discord Web’s in-memory UserStore, persists the selected target, and supports same-account failover.
+- The extension uses Discord Web's undocumented Webpack/Flux activity dispatcher and asset resolver. This integration is experimental and may break when Discord changes its client; it must never fall back to reading tokens, cookies, local storage, messages, or browsing history.
+- Native Messaging uses length-prefixed JSON framing. The desktop host validates message sizes and protocol versions; the app validates activity fields before forwarding.
+- The upstream Application ID was removed from the bundled catalog and Rust defaults. The fork uses its own build-time Application ID when configured; a user's custom Application ID is stored in settings.
 - Browser page titles and Claude chat titles are hidden by default.
 - The fork has its own Tauri application identifier and updater feed. Automatic update checks are disabled by default.
+
+## Browser Mode validation and limitations
+
+- CI verifies Rust formatting/tests, the Linux AppImage, extension protocol tests, restricted permissions, JavaScript syntax, and generated Chromium/Firefox packages.
+- The Native Messaging host now waits for the desktop app and re-reads its configuration while reconnecting. The extension retries an exited host with persistent alarms and bounded backoff.
+- CI does not verify the undocumented Discord Web dispatcher against a live logged-in session. Still required: presence rendering, asset rendering, timestamp behavior, tab-close failover, multi-browser failover, extension/background restart, desktop-app restart, Desktop/Browser transport switching, and Windows browser runtime testing.
+- Native Messaging registration is implemented on Linux and Windows only. Firefox Snap/Flatpak may need Mozilla's Native Messaging portal/proxy; macOS is not implemented.
+- Account matching and failover use the numeric Discord user ID, not the display name. The extension verifies the selected ID before publishing and invalidates the target if the Discord session changes.
 
 ## Linux activity detection follow-up (PR #2)
 

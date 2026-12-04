@@ -235,9 +235,38 @@ pub fn disambiguate_browser(
 /// trailing browser names separated by `" - "`, `" — "`, or `" – "`.
 /// Returns `None` when the title is empty, a blank new-tab label, or only the
 /// browser's own name.
+pub fn is_private_browsing_title(window_title: &str) -> bool {
+    let cleaned: String = window_title
+        .chars()
+        .filter(|character| !matches!(*character, '\u{200b}' | '\u{feff}'))
+        .collect();
+    let title = cleaned.trim().to_lowercase();
+    if title.is_empty() {
+        return false;
+    }
+
+    matches!(title.as_str(), "incognito" | "inprivate")
+        || [
+            "private browsing",
+            "(incognito)",
+            "- incognito",
+            "— incognito",
+            "– incognito",
+            "[inprivate]",
+            "- inprivate",
+            "— inprivate",
+            "inprivate browsing",
+            "brave private",
+            "private window",
+            "tor browser",
+        ]
+        .iter()
+        .any(|marker| title.contains(marker))
+}
+
 pub fn extract_browser_subject(app_name: &str, window_title: &str) -> Option<String> {
     let title = window_title.trim();
-    if title.is_empty() {
+    if title.is_empty() || is_private_browsing_title(title) {
         return None;
     }
 

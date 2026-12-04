@@ -9,12 +9,12 @@ use crate::domain::claude_code::{
 use crate::domain::editor::{parse_editor_title, EditorTitleContext};
 use crate::domain::language::{detect_language, language_icon_url};
 use crate::domain::presence::{
-    activity_name, ide_details, ide_state, meaningful_window_title, resolve_large_image,
-    resolve_small_image, rule_details, rule_has_default_text,
+    activity_name, ide_details, ide_state, is_privacy_sensitive_app, meaningful_window_title,
+    resolve_large_image, resolve_small_image, rule_details, rule_has_default_text,
 };
 use crate::models::types::{
     AppRule, AppState, ClaudeSessionSummary, EngineCommand, EngineEvent, PresenceData,
-    PresenceState, PriorityInfo, Settings, DEFAULT_CLIENT_ID,
+    PresenceState, PriorityInfo, Settings, BUILT_IN_CLIENT_ID, DEFAULT_CLIENT_ID,
 };
 use crate::models::IdeContext;
 use crate::services::app_registry::{format_app_presence, AppEntry, AppRegistry};
@@ -58,6 +58,61 @@ impl WindowSnapshot {
     }
 }
 
+fn workspace_start_timestamp(timestamps: &mut HashMap<String, i64>, key: String, now: i64) -> i64 {
+    let started_at = *timestamps.entry(key.clone()).or_insert(now);
+    if timestamps.len() > 256 {
+        if let Some(oldest_key) = timestamps
+            .iter()
+            .filter(|(candidate, _)| *candidate != &key)
+            .min_by_key(|(_, timestamp)| **timestamp)
+            .map(|(candidate, _)| candidate.clone())
+        {
+            timestamps.remove(&oldest_key);
+        }
+    }
+    started_at
+}
+
+fn dynamic_workspace_timestamp(
+    current: &mut Option<String>,
+    started_at: &mut Option<i64>,
+    key: String,
+    now: i64,
+) -> i64 {
+    if current.as_ref() != Some(&key) {
+        *current = Some(key);
+        *started_at = Some(now);
+    }
+    (*started_at).unwrap_or(now)
+}
+
+fn retain_editor_title(
+    mut snapshot: WindowSnapshot,
+    titles: &mut HashMap<String, String>,
+    registry: &AppRegistry,
+) -> WindowSnapshot {
+    if !registry
+        .find_app(&snapshot.process_name)
+        .is_some_and(|app| app.category == "editor")
+    {
+        return snapshot;
+    }
+
+    let key = format!(
+        "{}:{}",
+        snapshot.process_name.to_ascii_lowercase(),
+        snapshot.exe_path.as_deref().unwrap_or("")
+    );
+    if snapshot.window_title.is_empty() {
+        if let Some(title) = titles.get(&key) {
+            snapshot.window_title = title.clone();
+        }
+    } else {
+        titles.insert(key, snapshot.window_title.clone());
+    }
+    snapshot
+}
+
 pub struct PresenceEngine {
     app_state: AppState,
 
@@ -76,8 +131,10 @@ pub struct PresenceEngine {
     app_registry: AppRegistry,
 
     // Session tracking for IDEs
-    current_ide_workspace: Option<String>,
-    ide_workspace_start_time: Option<i64>,
+    dynamic_ide_workspace: Option<String>,
+    dynamic_ide_started_at: Option<i64>,
+    priority_ide_start_times: HashMap<String, i64>,
+    last_editor_titles: HashMap<String, String>,
 
     // Live Claude Code session tracking & precedence
     claude_tracker: ClaudeSessionTracker,
@@ -99,8 +156,10 @@ impl PresenceEngine {
             pre_idle_data: None,
             client_cache: HashMap::new(),
             app_registry: AppRegistry::new(),
-            current_ide_workspace: None,
-            ide_workspace_start_time: None,
+            dynamic_ide_workspace: None,
+            dynamic_ide_started_at: None,
+            priority_ide_start_times: HashMap::new(),
+            last_editor_titles: HashMap::new(),
             claude_tracker: ClaudeSessionTracker::new(),
             claude_override_active: false,
             last_window_snapshot: None,
@@ -177,6 +236,11 @@ impl PresenceEngine {
                                 window_title,
                                 is_prioritized,
                                 foreground_app,
+                            );
+                            let snapshot = retain_editor_title(
+                                snapshot,
+                                &mut self.last_editor_titles,
+                                &self.app_registry,
                             );
                             self.last_window_snapshot = Some(snapshot.clone());
 
@@ -592,12 +656,32 @@ impl PresenceEngine {
             .emit("priority-info", &priority_info);
 
         if process_name.is_empty() {
+            self.reset_dynamic_ide_workspace(
+                self.app_state.get_settings().await.priority_mode_enabled,
+            );
             return None;
         }
 
+        let priority_mode = self.app_state.get_settings().await.priority_mode_enabled;
         let matched_rule = rules.iter().find(|r| rule_matches(r, &process_name));
 
         let app_info = self.app_registry.find_app(&process_name).cloned();
+        if crate::domain::browser::is_browser_process(&snapshot.process_name)
+            && crate::domain::browser::is_private_browsing_title(&snapshot.window_title)
+        {
+            self.reset_dynamic_ide_workspace(priority_mode);
+            return None;
+        }
+        if matched_rule.is_none()
+            && is_privacy_sensitive_app(
+                &process_name,
+                app_info.as_ref().map(|app| app.id.as_str()),
+                app_info.as_ref().map(|app| app.category.as_str()),
+            )
+        {
+            self.reset_dynamic_ide_workspace(priority_mode);
+            return None;
+        }
         let client_id = app_info
             .as_ref()
             .map(|app| app.client_id.parse::<u64>().unwrap_or(DEFAULT_CLIENT_ID))
@@ -621,7 +705,7 @@ impl PresenceEngine {
                     ide_ctx.ide,
                     ide_ctx.workspace_name.as_deref().unwrap_or("")
                 );
-                let timestamp = self.track_ide_workspace_timestamp(workspace_key);
+                let timestamp = self.track_ide_workspace_timestamp(workspace_key, priority_mode);
                 crate::services::activity_builder::ActivityBuilder::build(&ide_ctx, timestamp)
             } else if let (Some(app), Some(editor_ctx)) = (app_info.as_ref(), editor_ctx) {
                 let workspace_key = format!(
@@ -629,7 +713,7 @@ impl PresenceEngine {
                     app.id,
                     editor_ctx.workspace_name.as_deref().unwrap_or("")
                 );
-                let timestamp = self.track_ide_workspace_timestamp(workspace_key);
+                let timestamp = self.track_ide_workspace_timestamp(workspace_key, priority_mode);
                 let custom_large_image = matched_rule.and_then(|rule| {
                     let image = rule.large_image.trim();
                     (!image.is_empty()
@@ -646,8 +730,7 @@ impl PresenceEngine {
                     timestamp,
                 )
             } else {
-                self.current_ide_workspace = None;
-                self.ide_workspace_start_time = None;
+                self.reset_dynamic_ide_workspace(priority_mode);
                 match matched_rule {
                     Some(rule) => build_presence_from_rule(
                         &self.app_registry,
@@ -668,8 +751,7 @@ impl PresenceEngine {
                 }
             }
         } else {
-            self.current_ide_workspace = None;
-            self.ide_workspace_start_time = None;
+            self.reset_dynamic_ide_workspace(priority_mode);
             match matched_rule {
                 Some(rule) => build_presence_from_rule(
                     &self.app_registry,
@@ -693,13 +775,25 @@ impl PresenceEngine {
         Some((client_id, new_data))
     }
 
-    fn track_ide_workspace_timestamp(&mut self, workspace_key: String) -> i64 {
-        if self.current_ide_workspace.as_ref() != Some(&workspace_key) {
-            self.current_ide_workspace = Some(workspace_key);
-            self.ide_workspace_start_time = Some(chrono::Utc::now().timestamp());
+    fn track_ide_workspace_timestamp(&mut self, workspace_key: String, priority_mode: bool) -> i64 {
+        let now = chrono::Utc::now().timestamp();
+        if priority_mode {
+            workspace_start_timestamp(&mut self.priority_ide_start_times, workspace_key, now)
+        } else {
+            dynamic_workspace_timestamp(
+                &mut self.dynamic_ide_workspace,
+                &mut self.dynamic_ide_started_at,
+                workspace_key,
+                now,
+            )
         }
-        self.ide_workspace_start_time
-            .unwrap_or_else(|| chrono::Utc::now().timestamp())
+    }
+
+    fn reset_dynamic_ide_workspace(&mut self, priority_mode: bool) {
+        if !priority_mode {
+            self.dynamic_ide_workspace = None;
+            self.dynamic_ide_started_at = None;
+        }
     }
 
     /// The Claude Code session to show instead of the window presence: the active
@@ -880,12 +974,21 @@ impl PresenceEngine {
 
     /// Makes a presence match what Discord will show: the large image becomes a
     /// URL Discord can render and `activity_name` the title Discord prints.
-    fn prepare_for_discord(&self, client_id: u64, data: &mut PresenceData) {
+    async fn prepare_for_discord(&self, client_id: u64, data: &mut PresenceData) {
+        let effective_client_id = if client_id == DEFAULT_CLIENT_ID {
+            let settings = self.app_state.get_settings().await;
+            crate::models::types::effective_discord_application_id(
+                settings.use_custom_discord_application_id,
+                &settings.discord_application_id,
+            )
+        } else {
+            client_id
+        };
         let discord_name = self
             .client_cache
-            .get(&client_id)
+            .get(&effective_client_id)
             .map(|(name, _)| name.as_str());
-        prepare_for_discord(&self.app_registry, client_id, discord_name, data);
+        prepare_for_discord(&self.app_registry, effective_client_id, discord_name, data);
     }
 
     /// Applies `new_data` immediately when outside Discord's 15-second rate-limit
@@ -898,13 +1001,17 @@ impl PresenceEngine {
         rate_limit_task: &mut Option<tauri::async_runtime::JoinHandle<()>>,
         flush_tx: &mpsc::Sender<()>,
     ) {
-        self.prepare_for_discord(client_id, &mut new_data);
+        self.prepare_for_discord(client_id, &mut new_data).await;
 
         if self.pending_presence.is_none()
             && client_id == self.current_client_id
             && same_visible_content(&new_data, &self.current_data)
         {
             return;
+        }
+
+        if new_data.timestamp <= 0 {
+            new_data.timestamp = chrono::Utc::now().timestamp();
         }
 
         let settings = self.app_state.get_settings().await;
@@ -941,13 +1048,11 @@ impl PresenceEngine {
 
     async fn commit_presence(&mut self, client_id: u64, mut new_data: PresenceData, sharing: bool) {
         let client_id = if client_id == DEFAULT_CLIENT_ID {
-            self.app_state
-                .get_settings()
-                .await
-                .discord_application_id
-                .trim()
-                .parse::<u64>()
-                .unwrap_or(DEFAULT_CLIENT_ID)
+            let settings = self.app_state.get_settings().await;
+            crate::models::types::effective_discord_application_id(
+                settings.use_custom_discord_application_id,
+                &settings.discord_application_id,
+            )
         } else {
             client_id
         };
@@ -958,13 +1063,7 @@ impl PresenceEngine {
             return;
         }
 
-        new_data.timestamp = resolve_timestamp(
-            self.current_client_id,
-            self.current_data.timestamp,
-            client_id,
-            new_data.timestamp,
-            chrono::Utc::now().timestamp(),
-        );
+        new_data.timestamp = resolve_timestamp(new_data.timestamp, chrono::Utc::now().timestamp());
 
         let prev_label = presence_app_label(&self.current_data).to_string();
         let next_label = presence_app_label(&new_data).to_string();
@@ -1001,20 +1100,9 @@ impl PresenceEngine {
     }
 }
 
-/// Chooses the timestamp for an outgoing presence: honors explicit non-zero
-/// session/workspace timestamps (e.g. Claude Code sessions, IDEs, idle),
-/// otherwise preserves the current timer on the same client ID.
-fn resolve_timestamp(
-    current_client_id: u64,
-    current_timestamp: i64,
-    next_client_id: u64,
-    requested_timestamp: i64,
-    now: i64,
-) -> i64 {
+fn resolve_timestamp(requested_timestamp: i64, now: i64) -> i64 {
     if requested_timestamp > 0 {
         requested_timestamp
-    } else if next_client_id == current_client_id && current_timestamp > 0 {
-        current_timestamp
     } else {
         now
     }
@@ -1260,7 +1348,7 @@ fn prepare_for_discord(
     discord_name: Option<&str>,
     data: &mut PresenceData,
 ) {
-    let shared_client = client_id == DEFAULT_CLIENT_ID;
+    let shared_client = client_id == BUILT_IN_CLIENT_ID;
     let lookup = |key: &str| {
         registry
             .find_by_id_or_executable(key)
@@ -1574,7 +1662,7 @@ mod tests {
             None,
         ));
         assert_eq!(data.details, "my-tool");
-        assert_eq!(data.state, "Report Q3");
+        assert_eq!(data.state, "Active");
         assert_eq!(data.large_image, crate::domain::presence::LOGO_IMAGE_URL);
 
         let untitled = build_fallback_presence(&registry, "my-tool", "", None, None, None);
@@ -1698,7 +1786,7 @@ mod tests {
         );
         assert_eq!(
             data.small_image,
-            "https://cdn.jsdelivr.net/gh/SoufianoDev/Better-Rich-Presence-For-Discord@main/public/assets/icons/rust.png"
+            "https://cdn.jsdelivr.net/gh/SoufianoDev/Better-Rich-Presence-For-Discord@v1.1.0/public/assets/icons/rust.png"
         );
         assert_eq!(data.small_text, "Rust");
 
@@ -1802,7 +1890,7 @@ mod tests {
         );
         assert_eq!(
             data.small_image,
-            "https://cdn.jsdelivr.net/gh/SoufianoDev/Better-Rich-Presence-For-Discord@main/public/assets/icons/react.png"
+            "https://cdn.jsdelivr.net/gh/SoufianoDev/Better-Rich-Presence-For-Discord@v1.1.0/public/assets/icons/react.png"
         );
         assert_eq!(data.small_text, "TypeScript");
     }
@@ -2041,12 +2129,8 @@ mod tests {
 
     #[test]
     fn test_resolve_timestamp_honors_explicit_session_timestamp() {
-        // Explicit session start overrides prior shared-client timestamp.
-        assert_eq!(resolve_timestamp(1, 100, 1, 250, 300), 250);
-        // Zero requested timestamp preserves existing timer on the same client.
-        assert_eq!(resolve_timestamp(1, 100, 1, 0, 300), 100);
-        // Zero requested timestamp starts fresh when switching client IDs.
-        assert_eq!(resolve_timestamp(1, 100, 2, 0, 300), 300);
+        assert_eq!(resolve_timestamp(250, 300), 250);
+        assert_eq!(resolve_timestamp(0, 300), 300);
     }
 
     #[test]
@@ -2101,4 +2185,76 @@ pub fn start_engine(rx: mpsc::Receiver<EngineEvent>, app_state: AppState) {
     tauri::async_runtime::spawn(async move {
         engine.run(rx).await;
     });
+}
+
+#[cfg(test)]
+mod workspace_timestamp_tests {
+    use super::*;
+
+    #[test]
+    fn priority_mode_restores_each_workspace_timestamp() {
+        let mut timestamps = HashMap::new();
+        assert_eq!(
+            workspace_start_timestamp(&mut timestamps, "ide:one".into(), 10),
+            10
+        );
+        assert_eq!(
+            workspace_start_timestamp(&mut timestamps, "ide:two".into(), 20),
+            20
+        );
+        assert_eq!(
+            workspace_start_timestamp(&mut timestamps, "ide:one".into(), 30),
+            10
+        );
+    }
+
+    #[test]
+    fn dynamic_mode_starts_a_new_session_after_a_real_app_switch() {
+        let mut current = None;
+        let mut started_at = None;
+        assert_eq!(
+            dynamic_workspace_timestamp(&mut current, &mut started_at, "ide:one".into(), 10),
+            10
+        );
+        assert_eq!(
+            dynamic_workspace_timestamp(&mut current, &mut started_at, "ide:one".into(), 20),
+            10
+        );
+        assert_eq!(
+            dynamic_workspace_timestamp(&mut current, &mut started_at, "chat".into(), 30),
+            30
+        );
+        assert_eq!(
+            dynamic_workspace_timestamp(&mut current, &mut started_at, "ide:one".into(), 40),
+            40
+        );
+    }
+
+    #[test]
+    fn editor_window_title_survives_a_missing_title_snapshot() {
+        let registry = AppRegistry::new();
+        let mut titles = HashMap::new();
+        let first = WindowSnapshot::from_detection(
+            "code".into(),
+            Some("/usr/bin/code".into()),
+            Vec::new(),
+            "main.rs - project - Visual Studio Code".into(),
+            false,
+            None,
+        );
+        retain_editor_title(first, &mut titles, &registry);
+        let missing = WindowSnapshot::from_detection(
+            "code".into(),
+            Some("/usr/bin/code".into()),
+            Vec::new(),
+            "code".into(),
+            false,
+            None,
+        );
+        let restored = retain_editor_title(missing, &mut titles, &registry);
+        assert_eq!(
+            restored.window_title,
+            "main.rs - project - Visual Studio Code"
+        );
+    }
 }

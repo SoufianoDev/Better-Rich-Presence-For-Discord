@@ -98,11 +98,12 @@
       "gvim.exe"
     ],
     "linux_executables": [
-      "gvim",
       "vim.basic",
+      "vim",
       "vim.tiny",
       "vim.nox",
-      "vim.gtk3"
+      "vim.gtk3",
+      "gvim"
     ],
     "client_id": "0",
     "category": "editor",

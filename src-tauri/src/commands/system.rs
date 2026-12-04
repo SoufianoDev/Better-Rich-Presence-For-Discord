@@ -44,6 +44,14 @@ pub async fn get_platform_status() -> Result<PlatformStatus, AppError> {
     Ok(crate::services::detection_status::platform_status())
 }
 
+/// Browser Native Messaging installation and selected-target status.
+#[tauri::command]
+pub async fn get_browser_bridge_status(
+    state: tauri::State<'_, crate::models::types::AppState>,
+) -> Result<crate::services::browser_bridge::BrowserBridgeStatus, AppError> {
+    Ok(state.discord_handle.browser_status())
+}
+
 #[cfg(not(target_os = "linux"))]
 fn list_processes() -> Vec<SystemProcessInfo> {
     use sysinfo::System;

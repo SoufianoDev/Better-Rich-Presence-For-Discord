@@ -24,12 +24,18 @@ pub async fn get_claude_code_status(
 
 /// Non-destructively installs or updates Better RPC's HTTP hooks in `~/.claude/settings.json`.
 #[tauri::command]
-pub async fn connect_claude_code(state: State<'_, AppState>) -> Result<ClaudeCodeStatus, AppError> {
+pub async fn connect_claude_code(
+    state: State<'_, AppState>,
+    tx: State<'_, Sender<EngineEvent>>,
+) -> Result<ClaudeCodeStatus, AppError> {
     let port = state.get_settings().await.claude_code_port;
     let path = claude_code_config::resolve_settings_path().map_err(AppError::System)?;
-    claude_code_config::install_hooks_at(&path, port).map_err(AppError::System)?;
+    claude_code_config::install_hooks_at(&path, port, &state.hook_token)
+        .map_err(AppError::System)?;
 
-    let status = state.refresh_claude_install_status().await?;
+    let _ = state.refresh_claude_install_status().await?;
+    state.sync_claude_server(tx.inner().clone()).await;
+    let status = state.get_claude_code_status().await;
     let _ = state.app_handle.emit("claude-code-status-changed", &status);
     Ok(status)
 }
@@ -40,6 +46,9 @@ pub async fn disconnect_claude_code(
     state: State<'_, AppState>,
     tx: State<'_, Sender<EngineEvent>>,
 ) -> Result<ClaudeCodeStatus, AppError> {
+    let port = state.get_settings().await.claude_code_port;
+    state.claude_server.stop(port, &state).await;
+
     let path = claude_code_config::resolve_settings_path().map_err(AppError::System)?;
     claude_code_config::remove_hooks_at(&path).map_err(AppError::System)?;
 

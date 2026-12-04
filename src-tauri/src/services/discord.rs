@@ -24,6 +24,7 @@
 //! on a 60-second safety-net interval while disconnected.
 
 use crate::models::types::{EngineCommand, PresenceData, DEFAULT_CLIENT_ID};
+use crate::services::browser_bridge::{BrowserBridgeHandle, BrowserBridgeStatus};
 use discord_presence::models::rich_presence::DisplayType;
 use log::{debug, error, info, warn};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -105,12 +106,28 @@ struct ConnectionState {
 pub struct DiscordHandle {
     tx: Sender<EngineCommand>,
     state: Arc<ConnectionState>,
+    browser_bridge: BrowserBridgeHandle,
 }
 
 impl DiscordHandle {
-    /// Send a command to the Discord RPC thread.
-    /// Returns `false` if the channel is disconnected (thread has stopped).
+    /// Send activity through exactly one selected transport.
     pub fn send(&self, cmd: EngineCommand) -> bool {
+        if self.browser_bridge.is_enabled() {
+            return match cmd {
+                EngineCommand::SetActivity { client_id, data } => {
+                    self.browser_bridge.set_activity(client_id, &data)
+                }
+                EngineCommand::ClearActivity => {
+                    self.browser_bridge.clear_activity();
+                    true
+                }
+                EngineCommand::Disconnect => {
+                    self.browser_bridge.clear_activity();
+                    self.tx.send(EngineCommand::Disconnect).is_ok()
+                }
+            };
+        }
+
         match self.tx.send(cmd) {
             Ok(()) => true,
             Err(e) => {
@@ -120,9 +137,33 @@ impl DiscordHandle {
         }
     }
 
-    /// Check whether the Discord client reports itself as connected.
+    /// Switches transport without publishing the same activity to both clients.
+    pub fn set_browser_mode(&self, enabled: bool) {
+        if enabled {
+            let _ = self.tx.send(EngineCommand::ClearActivity);
+            self.browser_bridge.set_enabled(true);
+        } else {
+            self.browser_bridge.clear_activity();
+            self.browser_bridge.set_enabled(false);
+            let _ = self.tx.send(EngineCommand::ClearActivity);
+        }
+    }
+
+    pub fn set_default_client_id(&self, client_id: u64) {
+        self.browser_bridge.set_default_client_id(client_id);
+    }
+
+    pub fn browser_status(&self) -> BrowserBridgeStatus {
+        self.browser_bridge.status()
+    }
+
+    /// Check whether the active transport is connected to its selected target.
     pub fn is_connected(&self) -> bool {
-        self.state.connected.load(Ordering::Acquire)
+        if self.browser_bridge.is_enabled() {
+            self.browser_bridge.is_connected()
+        } else {
+            self.state.connected.load(Ordering::Acquire)
+        }
     }
 }
 
@@ -142,7 +183,11 @@ impl DiscordManager {
     /// `EngineCommand`s, and restarts the client (shutting down the previous
     /// one first) after a lost connection, on a Client ID switch, or on the
     /// 60-second safety-net interval while disconnected.
-    pub fn new(app_handle: tauri::AppHandle, initial_client_id: u64) -> (Self, DiscordHandle) {
+    pub fn new(
+        app_handle: tauri::AppHandle,
+        initial_client_id: u64,
+        browser_bridge: BrowserBridgeHandle,
+    ) -> (Self, DiscordHandle) {
         let (tx, rx): (Sender<EngineCommand>, Receiver<EngineCommand>) = std::sync::mpsc::channel();
         let state = Arc::new(ConnectionState::default());
         let state_clone = Arc::clone(&state);
@@ -154,7 +199,11 @@ impl DiscordManager {
             })
             .expect("Failed to spawn Discord RPC thread");
 
-        let discord_handle = DiscordHandle { tx, state };
+        let discord_handle = DiscordHandle {
+            tx,
+            state,
+            browser_bridge,
+        };
         (DiscordManager { _handle: handle }, discord_handle)
     }
 
@@ -425,7 +474,7 @@ impl DiscordManager {
                     }
                 },
                 Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {
-                    if let Some(mut old_client) = client.take() {
+                    if let Some(old_client) = client.take() {
                         let restart_requested =
                             shared.restart_requested.swap(false, Ordering::AcqRel);
                         let connected = shared.connected.load(Ordering::Acquire);

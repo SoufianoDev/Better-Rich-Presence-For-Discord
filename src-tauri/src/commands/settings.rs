@@ -18,6 +18,7 @@ pub async fn update_settings(
     if autostart_enabled {
         crate::infrastructure::autostart::sync_autostart_entry();
     }
+    state.sync_claude_server(tx.inner().clone()).await;
     let _ = tx.send(EngineEvent::ClaudeCodeConfigChanged).await;
     Ok(())
 }

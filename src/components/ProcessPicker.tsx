@@ -1,6 +1,5 @@
-import { invoke } from "@tauri-apps/api/core";
 import { Search } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import APP_CATALOG_JSON from "../../apps.json";
 import { AppDefinition } from "../apps/app-types";
 import { AppRule } from "../types";
@@ -8,23 +7,64 @@ import { AppIcon } from "./AppIcon";
 
 const appCatalog = APP_CATALOG_JSON as AppDefinition[];
 
-/** The catalog name for a known executable (e.g. `code` → `Visual Studio Code`). */
-function catalogName(processName: string): string | undefined {
-  const exe = processName.toLowerCase();
-  return appCatalog.find(
-    (app) =>
-      app.executables.includes(exe) || (app.linux_executables?.includes(exe) ?? false),
-  )?.name;
+const categories: Record<string, string> = {
+  editor: "IDEs & Editors",
+  developer: "Developer Tools",
+  browser: "Browsers",
+  communication: "Communication",
+  design: "Design",
+  productivity: "Productivity",
+  database: "Database",
+  security: "Security",
+  media: "Media",
+  data: "Data & Analytics",
+};
+
+const categoryOrder = [
+  "editor",
+  "developer",
+  "browser",
+  "communication",
+  "design",
+  "productivity",
+  "database",
+  "security",
+  "media",
+  "data",
+];
+
+function normalizeExecutable(value: string) {
+  return value.trim().toLowerCase().replace(/\.exe$/, "");
 }
 
-/** Names a running process after its catalog app so it can be found by that name. */
-function withCatalogName(proc: { process_name: string; display_name: string }) {
-  return { ...proc, display_name: catalogName(proc.process_name) ?? proc.display_name };
+function appExecutables(app: AppDefinition) {
+  return [...new Set([
+    ...app.executables,
+    ...(app.linux_executables ?? []),
+  ])].filter(Boolean);
+}
+
+function preferredExecutable(app: AppDefinition) {
+  const executables = appExecutables(app);
+  const isWindows = /Windows/i.test(navigator.userAgent);
+  if (isWindows) {
+    return executables.find((exe) => exe.toLowerCase().endsWith(".exe")) ?? executables[0] ?? app.id;
+  }
+  return app.linux_executables?.[0]
+    ?? executables.find((exe) => !exe.toLowerCase().endsWith(".exe"))
+    ?? executables[0]
+    ?? app.id;
+}
+
+function alreadyAdded(app: AppDefinition, rules: AppRule[]) {
+  const aliases = new Set(appExecutables(app).map(normalizeExecutable));
+  aliases.add(normalizeExecutable(app.id));
+  return rules.some((rule) => aliases.has(normalizeExecutable(rule.process_name)));
 }
 
 interface ProcessPickerProps {
   onClose: () => void;
-  onSelect: (proc: { process_name: string; display_name: string }) => void;
+  onSelect: (app: { process_name: string; display_name: string }) => void;
   existingRules: AppRule[];
 }
 
@@ -33,64 +73,41 @@ export function ProcessPicker({
   onSelect,
   existingRules,
 }: ProcessPickerProps) {
-  const [pickerSearch, setPickerSearch] = useState("");
-  const [systemProcesses, setSystemProcesses] = useState<
-    { process_name: string; display_name: string }[]
-  >([]);
-  const [loadingProcesses, setLoadingProcesses] = useState(false);
-
-  useEffect(() => {
-    let mounted = true;
-    (async () => {
-      try {
-        setLoadingProcesses(true);
-        const procs = await invoke<
-          { process_name: string; display_name: string }[]
-        >("get_running_processes");
-        if (!mounted) return;
-        const unique = Array.from(
-          new Map(procs.map((p) => [p.process_name, withCatalogName(p)])).values(),
-        );
-        unique.sort((a, b) => a.display_name.localeCompare(b.display_name));
-        setSystemProcesses(unique);
-      } catch (err) {
-        console.error("Failed to load running processes:", err);
-        if (mounted) setSystemProcesses([]);
-      }
-      // No `finally`: the React Compiler cannot compile try/finally yet.
-      if (mounted) setLoadingProcesses(false);
-    })();
-    return () => {
-      mounted = false;
-    };
-  }, []);
-
-  const filteredProcesses = systemProcesses.filter(
-    (p) =>
-      p.display_name.toLowerCase().includes(pickerSearch.toLowerCase()) ||
-      p.process_name.toLowerCase().includes(pickerSearch.toLowerCase()),
-  );
+  const [search, setSearch] = useState("");
+  const query = search.trim().toLowerCase();
+  const filteredApps = appCatalog.filter((app) => {
+    if (!query) return true;
+    return [
+      app.name,
+      app.id,
+      ...appExecutables(app),
+    ].some((value) => value.toLowerCase().includes(query));
+  });
+  const groupedApps = categoryOrder
+    .map((category) => ({
+      category,
+      apps: filteredApps.filter((app) => app.category === category),
+    }))
+    .filter((group) => group.apps.length > 0);
 
   return (
     <div
       className="fixed inset-0 bg-black/70 flex items-start justify-center pt-[10vh] px-4 z-50"
       style={{ animation: "neo-bounce-in 0.15s ease-out" }}
-      onMouseDown={(e) => {
-        // Close only on a click on the backdrop itself, not inside the dialog.
-        if (e.target === e.currentTarget) onClose();
+      onMouseDown={(event) => {
+        if (event.target === event.currentTarget) onClose();
       }}
-      onKeyDown={(e) => {
-        if (e.key === "Escape") onClose();
+      onKeyDown={(event) => {
+        if (event.key === "Escape") onClose();
       }}
     >
       <div
         role="dialog"
         aria-modal="true"
-        aria-label="Add an app"
-        className="bg-surface-indigo w-full max-w-[500px] flex flex-col overflow-hidden neo-card neo-shadow-heavy"
+        aria-label="Add a supported app"
+        className="bg-surface-indigo w-full max-w-[560px] flex flex-col overflow-hidden neo-card neo-shadow-heavy"
         style={{ borderRadius: "12px" }}
       >
-        {/* Search Header */}
         <div
           className="relative bg-primary"
           style={{ borderBottom: "3px solid var(--neo-border-color)" }}
@@ -99,12 +116,12 @@ export function ProcessPicker({
             <Search size={20} />
           </span>
           <input
-            type="text"
-            aria-label="Search running apps"
-            placeholder="Search running apps"
+            type="search"
+            aria-label="Search supported apps"
+            placeholder="Search supported apps"
             autoFocus
-            value={pickerSearch}
-            onChange={(e) => setPickerSearch(e.target.value)}
+            value={search}
+            onChange={(event) => setSearch(event.target.value)}
             className="w-full bg-transparent text-white text-base pl-12 pr-14 py-4 focus:outline-none placeholder:text-white/60 font-display font-bold"
           />
           <button
@@ -117,89 +134,68 @@ export function ProcessPicker({
             Esc
           </button>
         </div>
-        {/* Process List */}
-        <div className="max-h-[350px] overflow-y-auto flex flex-col">
-          {loadingProcesses ? (
-            <div className="flex flex-col items-center justify-center py-10 gap-3">
-              {/* Chunky spinning square */}
-              <div
-                className="w-6 h-6 neo-border-2 bg-primary"
-                style={{ animation: "neo-spin 0.8s linear infinite" }}
-              />
-              <span className="text-[12px] text-muted-ink font-display font-bold uppercase">
-                Looking for running apps…
-              </span>
-            </div>
-          ) : filteredProcesses.length > 0 ? (
-            <div className="p-2 flex flex-col gap-1">
-              {filteredProcesses.map((p) => {
-                const isAlreadyAdded = existingRules.some(
-                  (r) => r.process_name === p.process_name,
-                );
-                return (
-                  <button
-                    key={p.process_name}
-                    onClick={() => !isAlreadyAdded && onSelect(p)}
-                    disabled={isAlreadyAdded}
-                    className={`flex items-center gap-3 px-3 py-2.5 text-left transition-all group neo-border-2 ${
-                      isAlreadyAdded
-                        ? "opacity-40 cursor-not-allowed bg-transparent"
-                        : "hover:bg-primary/15 cursor-pointer neo-press bg-surface-onyx/30"
-                    }`}
-                    style={{
-                      borderRadius: "6px",
-                      boxShadow: isAlreadyAdded
-                        ? "none"
-                        : "3px 3px 0 var(--neo-shadow-color)",
-                    }}
-                  >
-                    <AppIcon
-                      name={p.process_name}
-                      className="w-8 h-8 object-contain neo-border-2"
-                      size={32}
-                    />
-                    <div className="flex-1 min-w-0">
-                      <div className="font-bold text-ink text-sm truncate font-display">
-                        {p.display_name}
-                      </div>
-                      <div className="text-[10px] text-muted-ink font-mono truncate">
-                        {p.process_name}
-                      </div>
-                    </div>
-                    <div>
-                      {isAlreadyAdded ? (
-                        <span className="text-[11px] font-extrabold text-green-accent flex items-center gap-1 font-display uppercase">
-                          <span aria-hidden>✓</span> Added
+        <div className="max-h-[430px] overflow-y-auto flex flex-col p-3 gap-3">
+          {groupedApps.length > 0 ? groupedApps.map(({ category, apps }) => (
+            <section key={category} className="flex flex-col gap-1.5">
+              <h3 className="px-1 text-[11px] font-extrabold uppercase tracking-wider text-muted-ink font-display">
+                {categories[category] ?? category}
+              </h3>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+                {apps.map((app) => {
+                  const added = alreadyAdded(app, existingRules);
+                  const executable = preferredExecutable(app);
+                  return (
+                    <button
+                      key={app.id}
+                      onClick={() => !added && onSelect({
+                        process_name: executable,
+                        display_name: app.name,
+                      })}
+                      disabled={added}
+                      className={`flex min-w-0 items-center gap-3 px-3 py-2.5 text-left transition-all group neo-border-2 ${
+                        added
+                          ? "opacity-40 cursor-not-allowed bg-transparent"
+                          : "hover:bg-primary/15 cursor-pointer neo-press bg-surface-onyx/30"
+                      }`}
+                      style={{
+                        borderRadius: "6px",
+                        boxShadow: added ? "none" : "3px 3px 0 var(--neo-shadow-color)",
+                      }}
+                    >
+                      <AppIcon
+                        name={app.id}
+                        className="w-8 h-8 object-contain neo-border-2 shrink-0"
+                        size={32}
+                      />
+                      <span className="flex-1 min-w-0">
+                        <span className="block font-bold text-ink text-sm truncate font-display">
+                          {app.name}
                         </span>
-                      ) : (
-                        <span
-                          className="text-[11px] font-extrabold text-ink opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 transition-opacity px-2 py-1 neo-border-2 bg-primary font-display uppercase"
-                          style={{ borderRadius: "4px" }}
-                        >
-                          Add
+                        <span className="block text-[10px] text-muted-ink font-mono truncate">
+                          {executable}
                         </span>
-                      )}
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
-          ) : (
+                      </span>
+                      <span className="text-[10px] font-extrabold uppercase text-muted-ink">
+                        {added ? "Added" : "Add"}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </section>
+          )) : (
             <div className="text-center py-10 px-4 flex flex-col items-center">
               <Search size={32} className="mb-2 text-muted-ink" />
-              <p className="text-[13px] text-muted-ink">
-                No running app matches your search.
-              </p>
+              <p className="text-[13px] text-muted-ink">No supported app matches your search.</p>
             </div>
           )}
         </div>
-        {/* Footer */}
         <div
           className="px-4 py-2 flex justify-between items-center text-[11px] text-muted-ink font-display font-bold uppercase bg-surface-black"
           style={{ borderTop: "3px solid var(--neo-border-color)" }}
         >
-          <span>Apps running now</span>
-          <span>{systemProcesses.length} found</span>
+          <span>{appCatalog.length} supported apps</span>
+          <span>{filteredApps.length} shown</span>
         </div>
       </div>
     </div>

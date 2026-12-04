@@ -64,3 +64,14 @@ Per platform:
 ## Build without the key
 
 `bun run tauri build` needs no key. Update signatures are only produced with `--config src-tauri/tauri.release.conf.json`, which the release workflow passes.
+
+## Shared Discord Application ID
+
+Release builds use the fork's own Discord Application ID through the
+`DISCORD_CLIENT_ID` GitHub Actions secret. Set that secret in the fork's
+repository settings before creating a release tag. The value is injected at
+build time and is not committed to the repository.
+
+Local development builds may omit the variable; Discord RPC remains disabled
+until the user enables the custom Application ID option and enters an ID they
+own. Never copy the upstream project's Application ID into this fork.

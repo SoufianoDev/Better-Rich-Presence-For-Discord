@@ -7,23 +7,30 @@ pub const DEFAULT_ACTIVITY_NAME: &str = "Better Rich Presence";
 
 /// The shared Discord application has no uploaded art assets, so every image
 /// sent to it must be a URL. This is the fallback when no app icon is known.
-pub const LOGO_IMAGE_URL: &str =
-    "https://cdn.jsdelivr.net/gh/SoufianoDev/Better-Rich-Presence-For-Discord@main/public/logo-256.png";
+pub const LOGO_IMAGE_URL: &str = concat!(
+    "https://cdn.jsdelivr.net/gh/SoufianoDev/Better-Rich-Presence-For-Discord@v",
+    env!("CARGO_PKG_VERSION"),
+    "/public/logo-256.png"
+);
 
-const JSDELIVR_BASE: &str =
-    "cdn.jsdelivr.net/gh/SoufianoDev/Better-Rich-Presence-For-Discord@main/";
-const RAW_GITHUB_BASES: [&str; 2] = [
+const JSDELIVR_BASE: &str = concat!(
+    "cdn.jsdelivr.net/gh/SoufianoDev/Better-Rich-Presence-For-Discord@v",
+    env!("CARGO_PKG_VERSION"),
+    "/",
+);
+const RAW_GITHUB_BASES: [&str; 3] = [
     "raw.githubusercontent.com/SoufianoDev/Better-Rich-Presence-For-Discord/refs/heads/main/",
     "raw.githubusercontent.com/SoufianoDev/Better-Rich-Presence-For-Discord/main/",
+    "cdn.jsdelivr.net/gh/SoufianoDev/Better-Rich-Presence-For-Discord@main/",
 ];
 
 /// Rule details that older versions saved as "no details given".
 const LEGACY_DETAIL_PLACEHOLDERS: [&str; 2] = ["Using the computer", "Usando o computador"];
 
-/// Whether `value` is an HTTP(S) URL rather than a Discord asset key.
+/// Whether `value` is a safe HTTPS URL rather than a Discord asset key.
 pub fn is_image_url(value: &str) -> bool {
     let value = value.trim();
-    value.starts_with("http://") || value.starts_with("https://")
+    value.starts_with("https://")
 }
 
 /// Rewrites an image URL for Discord: `.svg` becomes its `.png` sibling (Discord
@@ -44,6 +51,39 @@ pub fn discord_image_url(icon: &str) -> String {
     url
 }
 
+/// Whether an app should have no default presence unless the user explicitly enables it.
+pub fn is_privacy_sensitive_app(
+    process_name: &str,
+    app_id: Option<&str>,
+    category: Option<&str>,
+) -> bool {
+    if category == Some("security") || app_id == Some("torbrowser") {
+        return true;
+    }
+    let name = without_exe_suffix(process_name).to_ascii_lowercase();
+    let name = name.strip_suffix(".bin").unwrap_or(&name);
+    matches!(
+        name,
+        "1password"
+            | "bitwarden"
+            | "lastpass"
+            | "keepass"
+            | "keepass2"
+            | "keepassxc"
+            | "protonpass"
+            | "proton-pass"
+            | "dashlane"
+            | "enpass"
+            | "roboform"
+            | "nordpass"
+            | "veracrypt"
+            | "kleopatra"
+            | "seahorse"
+            | "torbrowser"
+            | "tor-browser"
+    )
+}
+
 /// Values that mean "no specific image": the app's own icon, if any, applies.
 fn is_placeholder_image(value: &str) -> bool {
     value.is_empty() || value.eq_ignore_ascii_case("auto") || value.eq_ignore_ascii_case("default")
@@ -62,6 +102,9 @@ pub fn resolve_large_image(
     catalog_icon: impl Fn(&str) -> Option<String>,
 ) -> String {
     let value = value.trim();
+    if value.trim().starts_with("http://") {
+        return LOGO_IMAGE_URL.to_string();
+    }
     if is_image_url(value) {
         return discord_image_url(value);
     }
@@ -88,6 +131,9 @@ pub fn resolve_small_image(
     catalog_icon: impl Fn(&str) -> Option<String>,
 ) -> String {
     let value = value.trim();
+    if value.trim().starts_with("http://") {
+        return String::new();
+    }
     if is_image_url(value) {
         return discord_image_url(value);
     }
@@ -256,6 +302,13 @@ mod tests {
         assert!(!rule_has_default_text("Code", "Code", "In the zone"));
     }
 
+    fn pinned_url(path: &str) -> String {
+        format!(
+            "https://cdn.jsdelivr.net/gh/SoufianoDev/Better-Rich-Presence-For-Discord@v{}/{path}",
+            env!("CARGO_PKG_VERSION")
+        )
+    }
+
     fn catalog(id: &str) -> Option<String> {
         match id {
             "firefox" => Some("https://example.com/firefox.png".to_string()),
@@ -270,7 +323,7 @@ mod tests {
     #[test]
     fn image_url_rewrites_raw_github_to_jsdelivr() {
         let input = "https://raw.githubusercontent.com/SoufianoDev/Better-Rich-Presence-For-Discord/main/public/assets/icons/simple-icons-zenbrowser.png";
-        let expected = "https://cdn.jsdelivr.net/gh/SoufianoDev/Better-Rich-Presence-For-Discord@main/public/assets/icons/simple-icons-zenbrowser.png";
+        let expected = pinned_url("public/assets/icons/simple-icons-zenbrowser.png");
         assert_eq!(discord_image_url(input), expected);
     }
 
@@ -315,7 +368,7 @@ mod tests {
         );
         assert_eq!(
             resolve_large_image("cursor", true, catalog),
-            "https://cdn.jsdelivr.net/gh/SoufianoDev/Better-Rich-Presence-For-Discord@main/public/assets/icons/cursor.png"
+            pinned_url("public/assets/icons/cursor.png")
         );
     }
 
@@ -388,7 +441,7 @@ mod tests {
         let raw_rust = "https://raw.githubusercontent.com/SoufianoDev/Better-Rich-Presence-For-Discord/refs/heads/main/public/assets/icons/rust.png";
         assert_eq!(
             resolve_small_image(raw_rust, true, catalog),
-            "https://cdn.jsdelivr.net/gh/SoufianoDev/Better-Rich-Presence-For-Discord@main/public/assets/icons/rust.png"
+            pinned_url("public/assets/icons/rust.png")
         );
         assert_eq!(
             resolve_small_image("firefox", true, catalog),
@@ -396,7 +449,7 @@ mod tests {
         );
         assert_eq!(
             resolve_small_image("cursor", true, catalog),
-            "https://cdn.jsdelivr.net/gh/SoufianoDev/Better-Rich-Presence-For-Discord@main/public/assets/icons/cursor.png"
+            pinned_url("public/assets/icons/cursor.png")
         );
     }
 
@@ -454,5 +507,39 @@ mod tests {
         );
         assert_eq!(ide_state(None, None, None), "Active");
         assert_eq!(ide_state(None, Some(" "), None), "Active");
+    }
+}
+
+#[cfg(test)]
+mod privacy_and_image_tests {
+    use super::*;
+
+    #[test]
+    fn rejects_insecure_image_urls() {
+        assert!(!is_image_url("http://example.com/icon.png"));
+        assert!(is_image_url("https://example.com/icon.png"));
+        assert_eq!(
+            resolve_small_image("http://example.com/icon.png", true, |_| None),
+            ""
+        );
+        assert_eq!(
+            resolve_large_image("http://example.com/icon.png", true, |_| None),
+            LOGO_IMAGE_URL
+        );
+    }
+
+    #[test]
+    fn suppresses_sensitive_apps_by_default() {
+        assert!(is_privacy_sensitive_app(
+            "bitwarden",
+            Some("bitwarden"),
+            Some("productivity")
+        ));
+        assert!(is_privacy_sensitive_app("my-vault", None, Some("security")));
+        assert!(!is_privacy_sensitive_app(
+            "code",
+            Some("vscode"),
+            Some("editor")
+        ));
     }
 }
