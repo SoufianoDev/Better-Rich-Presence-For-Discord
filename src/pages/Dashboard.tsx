@@ -9,6 +9,10 @@ const GUIDANCE: Partial<Record<BandState, string>> = {
   off: "Sharing is off, so Discord shows nothing. Turn on Share above to show this card.",
   disconnected:
     "Open the Discord desktop app. Better RPC connects to it on its own.",
+  "browser-waiting":
+    "Open Discord Web and keep the extension enabled. Better RPC is waiting for the browser connection.",
+  "browser-no-account":
+    "In the extension popup, select the signed-in Discord Web account and click Use this account.",
   paused:
     "A game is showing its own status on Discord. Better RPC steps aside until it closes.",
 };

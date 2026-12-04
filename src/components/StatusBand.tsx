@@ -1,26 +1,7 @@
-import { ConnectionInfo, PresenceState } from "../types";
+import { BandState } from "../utils/bandState";
 import { Toggle } from "./Toggle";
 
-export type BandState = "off" | "paused" | "live" | "connecting" | "disconnected";
-
-/** Reduces sharing, engine and connection state to the one state the band shows. */
-export function getBandState(
-  sharing: boolean,
-  presenceState: PresenceState,
-  connection: ConnectionInfo,
-): BandState {
-  if (!sharing) return "off";
-  if (presenceState === "PausedByGame") return "paused";
-  if (
-    connection.connected ||
-    presenceState === "Connected" ||
-    presenceState === "Updating"
-  ) {
-    return "live";
-  }
-  if (presenceState === "WaitingDiscord") return "connecting";
-  return "disconnected";
-}
+export type { BandState } from "../utils/bandState";
 
 const BAND: Record<
   BandState,
@@ -49,6 +30,18 @@ const BAND: Record<
     band: "bg-surface-black text-ink",
     dot: "bg-yellow-accent",
     pulse: true,
+  },
+  "browser-waiting": {
+    label: "Waiting for Discord Web extension",
+    band: "bg-surface-black text-ink",
+    dot: "bg-yellow-accent",
+    pulse: true,
+  },
+  "browser-no-account": {
+    label: "Select a Discord Web account",
+    band: "bg-surface-black text-ink",
+    dot: "bg-yellow-accent",
+    pulse: false,
   },
   disconnected: {
     label: "Not connected to Discord",
