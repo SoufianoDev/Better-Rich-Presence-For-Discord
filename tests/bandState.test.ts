@@ -21,9 +21,29 @@ const browser = (overrides: Partial<BrowserBridgeStatus> = {}): BrowserBridgeSta
   active_browser: null,
   target_tab_id: null,
   account_name: null,
+  account_username: null,
+  account_avatar_url: null,
+  account_matches_desktop: null,
+  tab_title: null,
+  tab_visible: null,
+  tab_focused: null,
+  selected_at: null,
+  last_error: null,
+  protocol_version: 2,
   installed_browsers: ["chrome"],
   ...overrides,
 });
+
+const selected = (overrides: Partial<BrowserBridgeStatus> = {}) =>
+  browser({
+    connected_browsers: ["chrome"],
+    active_browser: "chrome",
+    target_tab_id: 42,
+    account_name: "Soufiano",
+    account_username: "soufiano_dev",
+    account_avatar_url: "https://cdn.discordapp.com/avatars/1/hash.png",
+    ...overrides,
+  });
 
 test("sharing off wins over every other state", () => {
   expect(getBandState(false, "Connected", connected)).toBe("off");
@@ -49,12 +69,44 @@ test("Browser Mode asks for an account when the extension is connected without a
   }))).toBe("browser-no-account");
 });
 
-test("Browser Mode connects after an account and tab are selected", () => {
-  expect(getBandState(true, "Disconnected", disconnected, true, browser({
-    connected_browsers: ["chrome"],
-    active_browser: "chrome",
-    target_tab_id: 42,
-  }))).toBe("connecting");
+test("Browser Mode verifies the account before claiming live", () => {
+  expect(getBandState(true, "Disconnected", disconnected, true, selected())).toBe(
+    "browser-verifying",
+  );
+});
+
+test("Browser Mode blocks publishing when the Web and Desktop accounts differ", () => {
+  expect(
+    getBandState(true, "Disconnected", connected, true, selected({
+      account_matches_desktop: false,
+    })),
+  ).toBe("account-mismatch");
+});
+
+test("Browser Mode is not live until the activity reaches the Discord client", () => {
+  expect(
+    getBandState(true, "Disconnected", disconnected, true, selected({
+      account_matches_desktop: true,
+    })),
+  ).toBe("connecting");
+  expect(
+    getBandState(true, "Connected", disconnected, true, selected({
+      account_matches_desktop: true,
+    })),
+  ).toBe("connecting");
+  expect(
+    getBandState(true, "Disconnected", connected, true, selected({
+      account_matches_desktop: true,
+    })),
+  ).toBe("live");
+});
+
+test("Desktop Mode ignores Browser Mode state", () => {
+  expect(
+    getBandState(true, "Disconnected", disconnected, false, selected({
+      account_matches_desktop: true,
+    })),
+  ).toBe("disconnected");
 });
 
 test("Desktop Mode keeps its existing waiting and disconnected states", () => {

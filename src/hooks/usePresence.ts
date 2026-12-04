@@ -36,7 +36,7 @@ export function usePresence() {
         setDiscordUser(initUser);
 
         unlistens.push(
-          await listen<PresenceData>("presence-updated", (e) => {
+          await listen<PresenceData | null>("presence-updated", (e) => {
             setPresence(e.payload);
           }),
           await listen<PresenceState>("state-changed", (e) => setPresenceState(e.payload)),

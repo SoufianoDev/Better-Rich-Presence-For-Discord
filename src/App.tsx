@@ -2,6 +2,7 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { Copy, Minus, Square, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { StatusBand } from "./components/StatusBand";
+import { ModeSelector } from "./components/ModeSelector";
 import { getBandState } from "./utils/bandState";
 import { useBrowserBridgeStatus } from "./hooks/useBrowserBridgeStatus";
 import { UpdateBanner } from "./components/UpdateBanner";
@@ -65,6 +66,15 @@ function App() {
     if (!settings || settings.priority_mode_enabled === priorityMode) return;
     try {
       await updateSettings({ ...settings, priority_mode_enabled: priorityMode });
+    } catch {
+      // `updateSettings` already logged it and restored the previous mode.
+    }
+  };
+
+  const handleBrowserModeChange = async (browserMode: boolean) => {
+    if (!settings || settings.browser_mode_enabled === browserMode) return;
+    try {
+      await updateSettings({ ...settings, browser_mode_enabled: browserMode });
     } catch {
       // `updateSettings` already logged it and restored the previous mode.
     }
@@ -158,6 +168,12 @@ function App() {
         onSharingChange={handleSharingChange}
       />
 
+      <ModeSelector
+        browserMode={settings?.browser_mode_enabled ?? false}
+        onChange={handleBrowserModeChange}
+        browserStatus={browserStatus}
+      />
+
       {/* ── Update banner: only while a newer version is on offer ── */}
       <UpdateBanner
         status={update.status}
@@ -203,7 +219,11 @@ function App() {
               aria-labelledby="tab-now"
               hidden={view !== "now"}
             >
-              <Dashboard bandState={bandState} />
+              <Dashboard
+                bandState={bandState}
+                browserMode={settings?.browser_mode_enabled ?? false}
+                browserStatus={browserStatus}
+              />
             </section>
             <section
               id="panel-apps"

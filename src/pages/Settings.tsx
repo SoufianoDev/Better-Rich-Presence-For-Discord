@@ -257,18 +257,12 @@ export function Settings({ settings, onSave, update }: SettingsProps) {
             Using this fork's shared Application ID. Development builds without a configured ID need your own ID to connect; your saved custom ID is kept when this switch is off.
           </p>
         )}
-        <SettingRow
-          label="Use Discord Web"
-          description="Browser Mode sends activity to the selected Discord Web tab through the extension. Desktop Mode is used when this is off."
-        >
-          <Toggle
-            label="Use Discord Web"
-            checked={draft.browser_mode_enabled}
-            onChange={(v) => set("browser_mode_enabled", v)}
-          />
-        </SettingRow>
         <p className="pb-3 text-[12px] leading-snug text-muted-ink">
-          Browser Mode requires the Discord Web extension. The desktop app registers its Native Messaging host for supported browsers automatically.
+          Choose Desktop or Web with the selector at the top of the main screen.
+          Browser Mode publishes the selected Discord Web tab through the
+          Discord desktop client, so the Web account must match the desktop
+          account. The desktop app registers its Native Messaging host for
+          supported browsers automatically.
         </p>
         <div className="pb-3 flex flex-col gap-1 text-[12px] leading-snug text-muted-ink">
           <p>
@@ -295,6 +289,11 @@ export function Settings({ settings, onSave, update }: SettingsProps) {
             <p>
               <span className="font-semibold text-ink">Discord account:</span>{" "}
               {browserBridge.account_name || "Account identity unavailable"}
+              {browserBridge.account_matches_desktop === false
+                ? " (does not match Desktop)"
+                : browserBridge.account_matches_desktop === true
+                  ? " (matches Desktop)"
+                  : " (not verified yet)"}
             </p>
           )}
           <p>Install the extension in a registered browser, open Discord Web, then select the signed-in account from the extension popup. Matching and failover use Discord’s numeric user ID; the displayed name is for identification only.</p>

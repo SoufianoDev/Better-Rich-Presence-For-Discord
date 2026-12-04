@@ -43,6 +43,18 @@ const BAND: Record<
     dot: "bg-yellow-accent",
     pulse: false,
   },
+  "browser-verifying": {
+    label: "Verifying Discord Web account",
+    band: "bg-surface-black text-ink",
+    dot: "bg-yellow-accent",
+    pulse: true,
+  },
+  "account-mismatch": {
+    label: "Web account differs from Desktop",
+    band: "bg-danger text-white",
+    dot: "bg-white",
+    pulse: false,
+  },
   disconnected: {
     label: "Not connected to Discord",
     band: "bg-surface-black text-ink",

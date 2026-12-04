@@ -110,24 +110,12 @@ pub struct DiscordHandle {
 }
 
 impl DiscordHandle {
-    /// Send activity through exactly one selected transport.
+    /// Send an RPC command to the Discord thread.
+    ///
+    /// Browser Mode does not publish through the extension. Both modes use the
+    /// same official Discord desktop RPC transport; the bridge only supplies
+    /// the selected Web account and tab context.
     pub fn send(&self, cmd: EngineCommand) -> bool {
-        if self.browser_bridge.is_enabled() {
-            return match cmd {
-                EngineCommand::SetActivity { client_id, data } => {
-                    self.browser_bridge.set_activity(client_id, &data)
-                }
-                EngineCommand::ClearActivity => {
-                    self.browser_bridge.clear_activity();
-                    true
-                }
-                EngineCommand::Disconnect => {
-                    self.browser_bridge.clear_activity();
-                    self.tx.send(EngineCommand::Disconnect).is_ok()
-                }
-            };
-        }
-
         match self.tx.send(cmd) {
             Ok(()) => true,
             Err(e) => {
@@ -137,16 +125,11 @@ impl DiscordHandle {
         }
     }
 
-    /// Switches transport without publishing the same activity to both clients.
+    /// Switches transport and clears the previous activity before the new mode
+    /// can publish.
     pub fn set_browser_mode(&self, enabled: bool) {
-        if enabled {
-            let _ = self.tx.send(EngineCommand::ClearActivity);
-            self.browser_bridge.set_enabled(true);
-        } else {
-            self.browser_bridge.clear_activity();
-            self.browser_bridge.set_enabled(false);
-            let _ = self.tx.send(EngineCommand::ClearActivity);
-        }
+        let _ = self.tx.send(EngineCommand::ClearActivity);
+        self.browser_bridge.set_enabled(enabled);
     }
 
     pub fn set_default_client_id(&self, client_id: u64) {
@@ -157,13 +140,13 @@ impl DiscordHandle {
         self.browser_bridge.status()
     }
 
-    /// Check whether the active transport is connected to its selected target.
+    pub fn shutdown_browser_bridge(&self) {
+        self.browser_bridge.shutdown();
+    }
+
+    /// Check whether the Discord RPC transport is connected.
     pub fn is_connected(&self) -> bool {
-        if self.browser_bridge.is_enabled() {
-            self.browser_bridge.is_connected()
-        } else {
-            self.state.connected.load(Ordering::Acquire)
-        }
+        self.state.connected.load(Ordering::Acquire)
     }
 }
 
@@ -191,11 +174,18 @@ impl DiscordManager {
         let (tx, rx): (Sender<EngineCommand>, Receiver<EngineCommand>) = std::sync::mpsc::channel();
         let state = Arc::new(ConnectionState::default());
         let state_clone = Arc::clone(&state);
+        let bridge_for_thread = browser_bridge.clone();
 
         let handle = thread::Builder::new()
             .name("discord-rpc".into())
             .spawn(move || {
-                Self::rpc_thread_main(rx, state_clone, app_handle, initial_client_id);
+                Self::rpc_thread_main(
+                    rx,
+                    state_clone,
+                    app_handle,
+                    initial_client_id,
+                    bridge_for_thread,
+                );
             })
             .expect("Failed to spawn Discord RPC thread");
 
@@ -217,12 +207,14 @@ impl DiscordManager {
         generation: u64,
         shared: Arc<ConnectionState>,
         app_handle: tauri::AppHandle,
+        browser_bridge: BrowserBridgeHandle,
     ) {
         use crate::models::types::DiscordUser;
         use tauri::{Emitter, Manager};
 
         let shared_ready = Arc::clone(&shared);
         let app_ready = app_handle.clone();
+        let bridge_ready = browser_bridge.clone();
         client
             .on_ready(move |ctx| {
                 if shared_ready.generation.load(Ordering::Acquire) != generation {
@@ -240,6 +232,7 @@ impl DiscordManager {
                         let avatar = user.avatar.clone().unwrap_or_default();
 
                         if !user_id.is_empty() && !username.is_empty() {
+                            bridge_ready.set_desktop_account(Some(&user_id));
                             let avatar_url = if avatar.is_empty() {
                                 let disc = discriminator.parse::<u32>().unwrap_or(0);
                                 format!(
@@ -286,11 +279,13 @@ impl DiscordManager {
 
         let shared_disc = Arc::clone(&shared);
         let app_disc = app_handle.clone();
+        let bridge_disc = browser_bridge.clone();
         client
             .on_disconnected(move |_ctx| {
                 if shared_disc.generation.load(Ordering::Acquire) != generation {
                     return;
                 }
+                bridge_disc.set_desktop_account(None);
                 if shared_disc.connected.swap(false, Ordering::AcqRel) {
                     handle_connection_lost(&shared_disc, &app_disc);
                 }
@@ -302,11 +297,13 @@ impl DiscordManager {
 
         let shared_err = shared;
         let app_err = app_handle;
+        let bridge_err = browser_bridge;
         client
             .on_error(move |_ctx| {
                 if shared_err.generation.load(Ordering::Acquire) != generation {
                     return;
                 }
+                bridge_err.set_desktop_account(None);
                 if shared_err.connected.swap(false, Ordering::AcqRel) {
                     handle_connection_lost(&shared_err, &app_err);
                 } else if !shared_err.outage_logged.swap(true, Ordering::AcqRel) {
@@ -321,6 +318,7 @@ impl DiscordManager {
         generation: u64,
         shared: &Arc<ConnectionState>,
         app_handle: &tauri::AppHandle,
+        browser_bridge: &BrowserBridgeHandle,
     ) -> discord_presence::Client {
         let mut client = discord_presence::Client::new(client_id);
         Self::register_callbacks(
@@ -328,6 +326,7 @@ impl DiscordManager {
             generation,
             Arc::clone(shared),
             app_handle.clone(),
+            browser_bridge.clone(),
         );
         client.start();
         client
@@ -340,6 +339,7 @@ impl DiscordManager {
         client_id: u64,
         shared: &Arc<ConnectionState>,
         app_handle: &tauri::AppHandle,
+        browser_bridge: &BrowserBridgeHandle,
     ) -> discord_presence::Client {
         // Advance generation first so any callback firing while the old thread
         // winds down becomes a no-op.
@@ -349,7 +349,7 @@ impl DiscordManager {
         let _ = old.shutdown();
         shared.connected.store(false, Ordering::Release);
         shared.restart_requested.store(false, Ordering::Release);
-        Self::start_client(client_id, next_gen, shared, app_handle)
+        Self::start_client(client_id, next_gen, shared, app_handle, browser_bridge)
     }
 
     fn shutdown_client(client: discord_presence::Client, shared: &ConnectionState) {
@@ -377,6 +377,7 @@ impl DiscordManager {
         shared: Arc<ConnectionState>,
         app_handle: tauri::AppHandle,
         initial_client_id: u64,
+        browser_bridge: BrowserBridgeHandle,
     ) {
         let mut current_client_id = initial_client_id;
         let mut pending_activity: Option<PresenceData> = None;
@@ -393,6 +394,7 @@ impl DiscordManager {
                 initial_gen,
                 &shared,
                 &app_handle,
+                &browser_bridge,
             ))
         };
 
@@ -426,6 +428,7 @@ impl DiscordManager {
                                     client_id,
                                     &shared,
                                     &app_handle,
+                                    &browser_bridge,
                                 ));
                             } else {
                                 let generation = shared.generation.load(Ordering::Acquire);
@@ -434,6 +437,7 @@ impl DiscordManager {
                                     generation,
                                     &shared,
                                     &app_handle,
+                                    &browser_bridge,
                                 ));
                             }
                             current_client_id = client_id;
@@ -493,6 +497,7 @@ impl DiscordManager {
                                 current_client_id,
                                 &shared,
                                 &app_handle,
+                                &browser_bridge,
                             ));
                             outage.restarted(Instant::now());
                         } else {

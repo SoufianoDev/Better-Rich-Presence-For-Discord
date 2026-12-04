@@ -7,6 +7,8 @@ export type BandState =
   | "connecting"
   | "browser-waiting"
   | "browser-no-account"
+  | "browser-verifying"
+  | "account-mismatch"
   | "disconnected";
 
 /** Reduces sharing, engine, connection, and Browser Mode state to the one state the band shows. */
@@ -19,13 +21,7 @@ export function getBandState(
 ): BandState {
   if (!sharing) return "off";
   if (presenceState === "PausedByGame") return "paused";
-  if (
-    connection.connected ||
-    presenceState === "Connected" ||
-    presenceState === "Updating"
-  ) {
-    return "live";
-  }
+
   if (browserModeEnabled) {
     if (!browserStatus || browserStatus.connected_browsers.length === 0) {
       return "browser-waiting";
@@ -33,7 +29,23 @@ export function getBandState(
     if (browserStatus.active_browser === null || browserStatus.target_tab_id === null) {
       return "browser-no-account";
     }
-    return "connecting";
+    if (browserStatus.account_matches_desktop === false) {
+      return "account-mismatch";
+    }
+    if (browserStatus.account_matches_desktop !== true) {
+      return "browser-verifying";
+    }
+    // Connected to the extension is not enough: the activity itself must have
+    // reached the Discord desktop client over RPC.
+    return connection.connected ? "live" : "connecting";
+  }
+
+  if (
+    connection.connected ||
+    presenceState === "Connected" ||
+    presenceState === "Updating"
+  ) {
+    return "live";
   }
   if (presenceState === "WaitingDiscord") return "connecting";
   return "disconnected";

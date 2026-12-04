@@ -2,6 +2,7 @@ import { ArrowUp } from "lucide-react";
 import { ClaudeCodeChats } from "../components/ClaudeCodeChats";
 import { PresenceCard } from "../components/PresenceCard";
 import { BandState } from "../components/StatusBand";
+import { BrowserBridgeStatus, DiscordProfile } from "../types";
 import { usePresence } from "../hooks/usePresence";
 
 /** One line of guidance for states where the preview is not what Discord shows. */
@@ -13,19 +14,63 @@ const GUIDANCE: Partial<Record<BandState, string>> = {
     "Open Discord Web and keep the extension enabled. Better RPC is waiting for the browser connection.",
   "browser-no-account":
     "In the extension popup, select the signed-in Discord Web account and click Use this account.",
+  "browser-verifying":
+    "Checking the Discord Web account against Discord Desktop. Publishing starts only after both numeric account IDs match.",
+  "account-mismatch":
+    "Discord Web is signed into a different account than Discord Desktop. Discord only accepts Rich Presence through the desktop client, so publishing is blocked. Sign into the same account in both places, or switch back to Desktop mode.",
   paused:
     "A game is showing its own status on Discord. Better RPC steps aside until it closes.",
 };
 
 interface DashboardProps {
   bandState: BandState;
+  browserMode: boolean;
+  browserStatus: BrowserBridgeStatus | null;
 }
 
 /** The "Now" view: a preview of the Discord profile card with the current activity. */
-export function Dashboard({ bandState }: DashboardProps) {
+export function Dashboard({
+  bandState,
+  browserMode,
+  browserStatus,
+}: DashboardProps) {
   const { presence, priorityInfo, discordUser } = usePresence();
   const guidance = GUIDANCE[bandState];
   const dimmed = bandState === "off";
+
+  // Each mode owns its account identity: the Web account in Browser Mode, the
+  // Desktop account otherwise. The other mode's identity never leaks through.
+  const webAccount = browserMode ? browserStatus : null;
+  const profile: DiscordProfile | undefined =
+    webAccount && (webAccount.account_name || webAccount.account_username)
+      ? {
+          displayName:
+            webAccount.account_name ||
+            webAccount.account_username ||
+            "Discord Web",
+          username:
+            webAccount.account_username ||
+            webAccount.account_name ||
+            "discord",
+          avatarUrl: webAccount.account_avatar_url ?? "",
+          customStatus: "",
+          status: "online",
+          themePrimary: "#5865f2",
+          themeSecondary: "#2c327d",
+          isGradient: true,
+        }
+      : !browserMode && discordUser
+        ? {
+            displayName: discordUser.username,
+            username: discordUser.username,
+            avatarUrl: discordUser.avatar_url,
+            customStatus: "",
+            status: "online",
+            themePrimary: "#5865f2",
+            themeSecondary: "#2c327d",
+            isGradient: true,
+          }
+        : undefined;
 
   return (
     <div className="flex flex-col items-center gap-4">
@@ -42,23 +87,7 @@ export function Dashboard({ bandState }: DashboardProps) {
       <div
         className={`w-full flex justify-center transition-opacity duration-150 ${dimmed ? "opacity-40 grayscale" : ""}`}
       >
-        <PresenceCard
-          presence={presence}
-          profile={
-            discordUser
-              ? {
-                  displayName: discordUser.username,
-                  username: discordUser.username,
-                  avatarUrl: discordUser.avatar_url,
-                  customStatus: "",
-                  status: "online",
-                  themePrimary: "#5865f2",
-                  themeSecondary: "#2c327d",
-                  isGradient: true,
-                }
-              : undefined
-          }
-        />
+        <PresenceCard presence={presence} profile={profile} />
       </div>
 
       {guidance && (
@@ -67,7 +96,7 @@ export function Dashboard({ bandState }: DashboardProps) {
         </p>
       )}
 
-      {priorityInfo.active && bandState === "live" && (
+      {priorityInfo.active && bandState === "live" && !browserMode && (
         <div
           className="w-full max-w-[340px] flex items-start gap-3 p-3 bg-surface-indigo neo-border-2 neo-shadow-sm"
           style={{ borderRadius: "8px" }}

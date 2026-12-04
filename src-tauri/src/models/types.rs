@@ -654,6 +654,7 @@ impl AppState {
             BUILT_IN_CLIENT_ID
         };
 
+        let mut presence_cleared = false;
         {
             let mut inner = self.inner.write().await;
             let was_enabled = inner.settings.global_enabled;
@@ -687,13 +688,13 @@ impl AppState {
 
             if was_enabled && !settings.global_enabled {
                 self.discord_handle.send(EngineCommand::ClearActivity);
-            } else if browser_mode_changed && settings.global_enabled {
-                if let Some(presence) = &inner.current_presence {
-                    self.discord_handle.send(EngineCommand::SetActivity {
-                        client_id: inner.current_client_id,
-                        data: presence.clone(),
-                    });
-                }
+            } else if browser_mode_changed {
+                // Never carry the other mode's presence across a switch. The
+                // engine publishes the selected mode's presence on its next tick.
+                inner.current_presence = None;
+                inner.current_client_id = DEFAULT_CLIENT_ID;
+                self.discord_handle.send(EngineCommand::ClearActivity);
+                presence_cleared = true;
             } else if changed_id && uses_shared_id && settings.global_enabled {
                 if let Some(presence) = &inner.current_presence {
                     self.discord_handle.send(EngineCommand::SetActivity {
@@ -711,6 +712,11 @@ impl AppState {
             }
         }
 
+        if presence_cleared {
+            let _ = self
+                .app_handle
+                .emit("presence-updated", Option::<PresenceData>::None);
+        }
         let _ = self.app_handle.emit("settings-updated", &settings);
         crate::interface::tray::refresh_tray_from_state(self).await;
         Ok(())
@@ -793,6 +799,16 @@ impl AppState {
         }
 
         changed
+    }
+
+    pub async fn clear_presence_data(&self) -> bool {
+        let mut inner = self.inner.write().await;
+        if inner.current_presence.take().is_some() {
+            inner.current_client_id = DEFAULT_CLIENT_ID;
+            true
+        } else {
+            false
+        }
     }
 
     // Claude Code Status Helpers

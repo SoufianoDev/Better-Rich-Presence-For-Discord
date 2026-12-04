@@ -122,6 +122,11 @@ pub struct PresenceEngine {
     current_client_id: u64,
     last_update_time: Option<Instant>,
 
+    // Browser Mode state
+    browser_mode_enabled: bool,
+    browser_mode_blocked: bool,
+    browser_signature: Option<String>,
+
     // For storing the last non-idle presence
     pre_idle_data: Option<PresenceData>,
 
@@ -140,8 +145,14 @@ pub struct PresenceEngine {
     claude_tracker: ClaudeSessionTracker,
     claude_override_active: bool,
     last_window_snapshot: Option<WindowSnapshot>,
-    pending_presence: Option<(u64, PresenceData)>,
+    pending_presence: Option<(u64, PresenceData, PresenceSource)>,
     has_committed_presence: bool,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum PresenceSource {
+    Window,
+    Browser,
 }
 
 impl PresenceEngine {
@@ -153,6 +164,9 @@ impl PresenceEngine {
             is_idle: false,
             current_client_id: DEFAULT_CLIENT_ID,
             last_update_time: None,
+            browser_mode_enabled: false,
+            browser_mode_blocked: false,
+            browser_signature: None,
             pre_idle_data: None,
             client_cache: HashMap::new(),
             app_registry: AppRegistry::new(),
@@ -224,6 +238,7 @@ impl PresenceEngine {
                         }
                     }
 
+                    self.sync_browser_presence(&mut rate_limit_task, &flush_tx).await;
                     self.sync_state().await;
                 }
                 Some(event) = rx.recv() => {
@@ -623,9 +638,16 @@ impl PresenceEngine {
 
                 Some(()) = flush_rx.recv() => {
                     rate_limit_task = None;
-                    if let Some((client_id, pending_data)) = self.pending_presence.take() {
+                    if let Some((client_id, pending_data, source)) = self.pending_presence.take() {
                         let settings = self.app_state.get_settings().await;
-                        self.commit_presence(client_id, pending_data, settings.global_enabled).await;
+                        let browser_enabled = self.app_state.discord_handle.browser_status().enabled;
+                        let source_matches = match source {
+                            PresenceSource::Window => !browser_enabled,
+                            PresenceSource::Browser => browser_enabled,
+                        };
+                        if source_matches {
+                            self.commit_presence(client_id, pending_data, settings.global_enabled).await;
+                        }
                     }
                 }
             }
@@ -821,6 +843,97 @@ impl PresenceEngine {
         .then(|| session.clone())
     }
 
+    /// Publishes the selected Discord Web tab or clears the activity when the
+    /// Web and Desktop accounts cannot be proven to match.
+    async fn sync_browser_presence(
+        &mut self,
+        rate_limit_task: &mut Option<tauri::async_runtime::JoinHandle<()>>,
+        flush_tx: &mpsc::Sender<()>,
+    ) {
+        let status = self.app_state.discord_handle.browser_status();
+        if status.enabled != self.browser_mode_enabled {
+            self.browser_mode_enabled = status.enabled;
+            self.browser_mode_blocked = false;
+            self.browser_signature = None;
+            self.clear_pending(rate_limit_task);
+            self.current_data = PresenceData::default();
+            self.current_client_id = DEFAULT_CLIENT_ID;
+            self.app_state
+                .discord_handle
+                .send(EngineCommand::ClearActivity);
+            self.app_state.clear_presence_data().await;
+            let _ = self
+                .app_state
+                .app_handle
+                .emit("presence-updated", Option::<PresenceData>::None);
+            if !status.enabled {
+                return;
+            }
+        }
+        if !status.enabled {
+            return;
+        }
+
+        let signature = if status.account_matches_desktop == Some(true) {
+            format!(
+                "publish|{}|{}|{}",
+                status.account_name.as_deref().unwrap_or_default(),
+                status.tab_title.as_deref().unwrap_or_default(),
+                status.selected_at.unwrap_or(0)
+            )
+        } else {
+            format!(
+                "blocked|{:?}|{}",
+                status.account_matches_desktop,
+                status.last_error.as_deref().unwrap_or_default()
+            )
+        };
+        if self.browser_signature.as_deref() == Some(signature.as_str()) {
+            return;
+        }
+        self.browser_signature = Some(signature);
+
+        if status.account_matches_desktop != Some(true) {
+            self.browser_mode_blocked = true;
+            self.clear_pending(rate_limit_task);
+            self.app_state
+                .discord_handle
+                .send(EngineCommand::ClearActivity);
+            self.app_state.clear_presence_data().await;
+            let _ = self
+                .app_state
+                .app_handle
+                .emit("presence-updated", Option::<PresenceData>::None);
+            return;
+        }
+
+        self.browser_mode_blocked = false;
+        let title = status
+            .tab_title
+            .filter(|title| !title.trim().is_empty())
+            .unwrap_or_else(|| "Discord Web".to_string());
+        let data = PresenceData {
+            activity_name: "Discord Web".to_string(),
+            details: "Discord Web".to_string(),
+            state: title.chars().take(128).collect(),
+            large_image: crate::domain::presence::LOGO_IMAGE_URL.to_string(),
+            large_text: "Better Rich Presence".to_string(),
+            small_image: String::new(),
+            small_text: String::new(),
+            timestamp: status
+                .selected_at
+                .unwrap_or_else(|| chrono::Utc::now().timestamp()),
+        };
+        self.schedule_or_apply_presence_from(
+            DEFAULT_CLIENT_ID,
+            data,
+            rate_limit_task,
+            flush_tx,
+            PresenceSource::Browser,
+        )
+        .await;
+    }
+
     async fn restore_window_presence(
         &mut self,
         settle_task: &mut Option<tauri::async_runtime::JoinHandle<()>>,
@@ -923,7 +1036,9 @@ impl PresenceEngine {
         if conn_changed {
             if is_connected {
                 let settings = self.app_state.get_settings().await;
-                if settings.global_enabled {
+                let resend_allowed = !self.browser_mode_blocked
+                    && !(self.browser_mode_enabled && self.pending_presence.is_some());
+                if settings.global_enabled && resend_allowed {
                     info!(
                         "Discord reconnected → resending {}",
                         presence_app_label(&self.current_data)
@@ -948,11 +1063,17 @@ impl PresenceEngine {
             let _ = self.app_state.app_handle.emit("state-changed", &new_state);
         }
 
-        // Sync presence data and source
-        let presence_changed = self
-            .app_state
-            .update_presence_data(self.current_client_id, self.current_data.clone())
-            .await;
+        // Sync presence data and source. While Browser Mode is blocked or still
+        // waiting on a rate-limited Browser update, keep the preview empty.
+        let presence_changed = if self.browser_mode_blocked
+            || (self.browser_mode_enabled && self.pending_presence.is_some())
+        {
+            false
+        } else {
+            self.app_state
+                .update_presence_data(self.current_client_id, self.current_data.clone())
+                .await
+        };
         if presence_changed {
             let _ = self
                 .app_state
@@ -997,10 +1118,35 @@ impl PresenceEngine {
     async fn schedule_or_apply_presence(
         &mut self,
         client_id: u64,
-        mut new_data: PresenceData,
+        new_data: PresenceData,
         rate_limit_task: &mut Option<tauri::async_runtime::JoinHandle<()>>,
         flush_tx: &mpsc::Sender<()>,
     ) {
+        self.schedule_or_apply_presence_from(
+            client_id,
+            new_data,
+            rate_limit_task,
+            flush_tx,
+            PresenceSource::Window,
+        )
+        .await;
+    }
+
+    async fn schedule_or_apply_presence_from(
+        &mut self,
+        client_id: u64,
+        mut new_data: PresenceData,
+        rate_limit_task: &mut Option<tauri::async_runtime::JoinHandle<()>>,
+        flush_tx: &mpsc::Sender<()>,
+        source: PresenceSource,
+    ) {
+        let browser_enabled = self.app_state.discord_handle.browser_status().enabled;
+        match source {
+            PresenceSource::Window if browser_enabled => return,
+            PresenceSource::Browser if !browser_enabled => return,
+            _ => {}
+        }
+
         self.prepare_for_discord(client_id, &mut new_data).await;
 
         if self.pending_presence.is_none()
@@ -1030,7 +1176,7 @@ impl PresenceEngine {
                     wait_time.as_secs_f64(),
                     format_presence_summary(&new_data)
                 );
-                self.pending_presence = Some((client_id, new_data));
+                self.pending_presence = Some((client_id, new_data, source));
                 if rate_limit_task.is_none() {
                     let tx = flush_tx.clone();
                     *rate_limit_task = Some(tauri::async_runtime::spawn(async move {

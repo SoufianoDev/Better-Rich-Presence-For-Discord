@@ -160,5 +160,14 @@ export interface BrowserBridgeStatus {
   active_browser: string | null;
   target_tab_id: number | null;
   account_name: string | null;
+  account_username: string | null;
+  account_avatar_url: string | null;
+  account_matches_desktop: boolean | null;
+  tab_title: string | null;
+  tab_visible: boolean | null;
+  tab_focused: boolean | null;
+  selected_at: number | null;
+  last_error: string | null;
+  protocol_version: number;
   installed_browsers: string[];
 }
