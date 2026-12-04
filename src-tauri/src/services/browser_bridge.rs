@@ -228,13 +228,17 @@ impl BrowserBridgeHandle {
         }
         match result {
             Ok(()) => {
-                self.shared.activity_published.store(true, Ordering::Release);
+                self.shared
+                    .activity_published
+                    .store(true, Ordering::Release);
                 if let Ok(mut error) = self.shared.publish_error.lock() {
                     *error = None;
                 }
             }
             Err(message) => {
-                self.shared.activity_published.store(false, Ordering::Release);
+                self.shared
+                    .activity_published
+                    .store(false, Ordering::Release);
                 let message = sanitize_text(Some(&message), 160);
                 if let Ok(mut error) = self.shared.publish_error.lock() {
                     *error = Some(if message.is_empty() {
@@ -254,7 +258,9 @@ impl BrowserBridgeHandle {
     }
 
     fn reset_activity_publish_state(&self) {
-        self.shared.activity_published.store(false, Ordering::Release);
+        self.shared
+            .activity_published
+            .store(false, Ordering::Release);
         if let Ok(mut error) = self.shared.publish_error.lock() {
             *error = None;
         }
