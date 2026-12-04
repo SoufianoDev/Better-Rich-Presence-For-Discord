@@ -16,6 +16,10 @@ const GUIDANCE: Partial<Record<BandState, string>> = {
     "In the extension popup, select the signed-in Discord Web account and click Use this account.",
   "browser-verifying":
     "Checking the Discord Web account against Discord Desktop. Publishing starts only after both numeric account IDs match.",
+  "browser-publishing":
+    "The accounts match. Better RPC is sending the selected Discord Web context through Discord Desktop and waiting for Discord to acknowledge the activity.",
+  "browser-publish-failed":
+    "Discord RPC rejected the latest activity update. Check the connection and application configuration, then try again.",
   "account-mismatch":
     "Discord Web is signed into a different account than Discord Desktop. Discord only accepts Rich Presence through the desktop client, so publishing is blocked. Sign into the same account in both places, or switch back to Desktop mode.",
   paused:

@@ -53,6 +53,10 @@ export function ModeSelector({
         "Open Discord Web and select the signed-in account in the extension popup.";
     } else if (browserStatus?.account_matches_desktop === null) {
       hint = "Checking that the Discord Web account matches Discord Desktop…";
+    } else if (browserStatus?.publish_error) {
+      hint = `Discord rejected the activity: ${browserStatus.publish_error}`;
+    } else if (browserStatus?.account_matches_desktop === true && !browserStatus.activity_published) {
+      hint = "The accounts match. Sending the activity to Discord…";
     } else {
       hint = `${accountName}${
         browserStatus?.tab_title ? ` · ${browserStatus.tab_title}` : ""

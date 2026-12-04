@@ -449,7 +449,7 @@ impl DiscordManager {
 
                         if shared.connected.load(Ordering::Acquire) {
                             if let Some(client) = client.as_mut() {
-                                Self::apply_activity(client, &data);
+                                Self::apply_activity(client, &data, &browser_bridge);
                             }
                             observed_connected = true;
                         } else {
@@ -458,6 +458,7 @@ impl DiscordManager {
                     }
                     EngineCommand::ClearActivity => {
                         pending_activity = None;
+                        browser_bridge.clear_activity_publish_state();
                         if let Some(client) = client.as_mut() {
                             if shared.connected.load(Ordering::Acquire) {
                                 if let Err(e) = client.clear_activity() {
@@ -468,6 +469,7 @@ impl DiscordManager {
                     }
                     EngineCommand::Disconnect => {
                         info!("Disconnect requested — shutting down");
+                        browser_bridge.clear_activity_publish_state();
                         if let Some(mut client) = client.take() {
                             if shared.connected.load(Ordering::Acquire) {
                                 let _ = client.clear_activity();
@@ -522,7 +524,7 @@ impl DiscordManager {
             let connected = shared.connected.load(Ordering::Acquire);
             if connected && !observed_connected {
                 if let (Some(client), Some(data)) = (client.as_mut(), pending_activity.as_ref()) {
-                    Self::apply_activity(client, data);
+                    Self::apply_activity(client, data, &browser_bridge);
                 }
             }
             observed_connected = connected;
@@ -533,7 +535,11 @@ impl DiscordManager {
     ///
     /// A failure does not touch the connection state: the crate's callbacks own
     /// it, and flipping it here would hide the lost-connection transition from them.
-    fn apply_activity(client: &mut discord_presence::Client, data: &PresenceData) {
+    fn apply_activity(
+        client: &mut discord_presence::Client,
+        data: &PresenceData,
+        browser_bridge: &BrowserBridgeHandle,
+    ) {
         // Helper to enforce Discord string limits (2 - 128 bytes)
         let format_string = |s: &str| -> String {
             let mut trimmed = s.trim().to_string();
@@ -572,6 +578,7 @@ impl DiscordManager {
         };
 
         debug!("Updating Discord Rich Presence for {}", app_label);
+        browser_bridge.begin_activity_publish();
 
         match client.set_activity(|mut act| {
             // Discord ignores a `name` override and always titles the activity with
@@ -606,8 +613,12 @@ impl DiscordManager {
 
             act
         }) {
-            Ok(_) => {}
-            Err(e) => error!("Failed to set activity: {}", e),
+            Ok(_) => browser_bridge.set_activity_publish_result(Ok(())),
+            Err(e) => {
+                let message = e.to_string();
+                browser_bridge.set_activity_publish_result(Err(message.clone()));
+                error!("Failed to set activity: {}", message);
+            }
         }
     }
 }

@@ -19,13 +19,12 @@ const browserNames = (browsers: string[]) =>
   browsers.map((browser) => BROWSER_NAMES[browser] ?? browser).join(", ");
 
 /**
- * Settings edited on this view. `global_enabled` (Share switch) and `priority_mode_enabled`
- * (presence mode in the Apps view) are saved where they are changed, never from here.
+ * Settings edited on this view. Share and presence source are controlled outside
+ * Settings, so saving this form must never overwrite their current values.
  */
 const EDITABLE_KEYS: (keyof SettingsType)[] = [
   "discord_application_id",
   "use_custom_discord_application_id",
-  "browser_mode_enabled",
   "autostart_enabled",
   "claude_code_enabled",
   "claude_code_timeout_minutes",

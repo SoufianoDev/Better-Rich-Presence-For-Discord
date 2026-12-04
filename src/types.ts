@@ -40,7 +40,7 @@ export interface Settings {
   discord_application_id: string;
   /** Whether to use the user's application instead of the original one. */
   use_custom_discord_application_id: boolean;
-  /** Publish activity to the selected Discord Web tab instead of Discord Desktop. */
+  /** Use the selected Discord Web account/tab as activity context; publishing still uses Discord Desktop RPC and requires the same account. */
   browser_mode_enabled: boolean;
   global_enabled: boolean;
   idle_enabled: boolean;
@@ -168,6 +168,8 @@ export interface BrowserBridgeStatus {
   tab_focused: boolean | null;
   selected_at: number | null;
   last_error: string | null;
+  activity_published: boolean;
+  publish_error: string | null;
   protocol_version: number;
   installed_browsers: string[];
 }

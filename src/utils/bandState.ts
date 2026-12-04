@@ -8,6 +8,8 @@ export type BandState =
   | "browser-waiting"
   | "browser-no-account"
   | "browser-verifying"
+  | "browser-publishing"
+  | "browser-publish-failed"
   | "account-mismatch"
   | "disconnected";
 
@@ -35,9 +37,11 @@ export function getBandState(
     if (browserStatus.account_matches_desktop !== true) {
       return "browser-verifying";
     }
-    // Connected to the extension is not enough: the activity itself must have
-    // reached the Discord desktop client over RPC.
-    return connection.connected ? "live" : "connecting";
+    // The Discord desktop RPC socket is only a prerequisite. "Live" requires
+    // a successful SET_ACTIVITY response from Discord for the active target.
+    if (!connection.connected) return "connecting";
+    if (browserStatus.publish_error) return "browser-publish-failed";
+    return browserStatus.activity_published ? "live" : "browser-publishing";
   }
 
   if (

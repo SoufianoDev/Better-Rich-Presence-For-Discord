@@ -29,6 +29,8 @@ const browser = (overrides: Partial<BrowserBridgeStatus> = {}): BrowserBridgeSta
   tab_focused: null,
   selected_at: null,
   last_error: null,
+  activity_published: false,
+  publish_error: null,
   protocol_version: 2,
   installed_browsers: ["chrome"],
   ...overrides,
@@ -83,22 +85,46 @@ test("Browser Mode blocks publishing when the Web and Desktop accounts differ", 
   ).toBe("account-mismatch");
 });
 
-test("Browser Mode is not live until the activity reaches the Discord client", () => {
+test("Browser Mode waits for the RPC connection before publishing", () => {
   expect(
     getBandState(true, "Disconnected", disconnected, true, selected({
       account_matches_desktop: true,
+      activity_published: true,
     })),
   ).toBe("connecting");
-  expect(
-    getBandState(true, "Connected", disconnected, true, selected({
-      account_matches_desktop: true,
-    })),
-  ).toBe("connecting");
+});
+
+test("Browser Mode shows publishing until Discord acknowledges SET_ACTIVITY", () => {
   expect(
     getBandState(true, "Disconnected", connected, true, selected({
       account_matches_desktop: true,
     })),
+  ).toBe("browser-publishing");
+  expect(
+    getBandState(true, "Connected", connected, true, selected({
+      account_matches_desktop: true,
+      activity_published: false,
+    })),
+  ).toBe("browser-publishing");
+});
+
+test("Browser Mode shows live only after Discord RPC acknowledges the activity", () => {
+  expect(
+    getBandState(true, "Disconnected", connected, true, selected({
+      account_matches_desktop: true,
+      activity_published: true,
+    })),
   ).toBe("live");
+});
+
+test("Browser Mode exposes a failed Discord activity response instead of claiming live", () => {
+  expect(
+    getBandState(true, "Disconnected", connected, true, selected({
+      account_matches_desktop: true,
+      activity_published: false,
+      publish_error: "Invalid application",
+    })),
+  ).toBe("browser-publish-failed");
 });
 
 test("Desktop Mode ignores Browser Mode state", () => {

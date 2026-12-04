@@ -42,6 +42,8 @@ pub struct BrowserBridgeStatus {
     pub tab_focused: Option<bool>,
     pub selected_at: Option<i64>,
     pub last_error: Option<String>,
+    pub activity_published: bool,
+    pub publish_error: Option<String>,
     pub protocol_version: u64,
     pub installed_browsers: Vec<String>,
 }
@@ -141,6 +143,8 @@ struct BridgeShared {
     active_target: Mutex<Option<SelectedTarget>>,
     desktop_account_id: Mutex<Option<String>>,
     last_error: Mutex<Option<String>>,
+    activity_published: AtomicBool,
+    publish_error: Mutex<Option<String>>,
     last_message_id: Mutex<Option<String>>,
     installed_browsers: Vec<String>,
     app_handle: AppHandle,
@@ -193,10 +197,67 @@ impl BrowserBridgeHandle {
     }
 
     pub fn set_desktop_account(&self, account_id: Option<&str>) {
-        if let Ok(mut current) = self.shared.desktop_account_id.lock() {
-            *current = account_id.map(str::to_string);
+        let changed = if let Ok(mut current) = self.shared.desktop_account_id.lock() {
+            let next = account_id.map(str::to_string);
+            if *current != next {
+                *current = next;
+                true
+            } else {
+                false
+            }
+        } else {
+            false
+        };
+        if changed {
+            self.reset_activity_publish_state();
         }
         self.emit_status();
+    }
+
+    pub fn begin_activity_publish(&self) {
+        if !self.is_enabled() {
+            return;
+        }
+        self.reset_activity_publish_state();
+        self.emit_status();
+    }
+
+    pub fn set_activity_publish_result(&self, result: Result<(), String>) {
+        if !self.is_enabled() {
+            return;
+        }
+        match result {
+            Ok(()) => {
+                self.shared.activity_published.store(true, Ordering::Release);
+                if let Ok(mut error) = self.shared.publish_error.lock() {
+                    *error = None;
+                }
+            }
+            Err(message) => {
+                self.shared.activity_published.store(false, Ordering::Release);
+                let message = sanitize_text(Some(&message), 160);
+                if let Ok(mut error) = self.shared.publish_error.lock() {
+                    *error = Some(if message.is_empty() {
+                        "Discord rejected the Rich Presence activity".to_string()
+                    } else {
+                        message
+                    });
+                }
+            }
+        }
+        self.emit_status();
+    }
+
+    pub fn clear_activity_publish_state(&self) {
+        self.reset_activity_publish_state();
+        self.emit_status();
+    }
+
+    fn reset_activity_publish_state(&self) {
+        self.shared.activity_published.store(false, Ordering::Release);
+        if let Ok(mut error) = self.shared.publish_error.lock() {
+            *error = None;
+        }
     }
 
     pub fn status(&self) -> BrowserBridgeStatus {
@@ -233,6 +294,13 @@ impl BrowserBridgeHandle {
             active.as_ref().map(|target| target.account_id.as_str()),
             desktop_account_id.as_deref(),
         );
+        let activity_published = self.shared.activity_published.load(Ordering::Acquire);
+        let publish_error = self
+            .shared
+            .publish_error
+            .lock()
+            .ok()
+            .and_then(|error| error.clone());
 
         BrowserBridgeStatus {
             enabled,
@@ -248,12 +316,15 @@ impl BrowserBridgeHandle {
             tab_focused: active.as_ref().map(|target| target.tab_focused),
             selected_at: active.as_ref().map(|target| target.selected_at),
             last_error,
+            activity_published,
+            publish_error,
             protocol_version: PROTOCOL_VERSION,
             installed_browsers: self.shared.installed_browsers.clone(),
         }
     }
 
     fn clear_target_state(&self) {
+        self.reset_activity_publish_state();
         if let Ok(mut targets) = self.shared.browser_targets.lock() {
             targets.clear();
         }
@@ -395,6 +466,7 @@ impl BrowserBridgeHandle {
                     targets.insert(browser.to_string(), target.clone());
                 }
                 if should_activate {
+                    self.reset_activity_publish_state();
                     if let Ok(mut active) = self.shared.active_target.lock() {
                         *active = Some(target);
                     }
@@ -436,6 +508,9 @@ impl BrowserBridgeHandle {
                             *active = replacement.clone();
                         }
                     }
+                }
+                if was_active {
+                    self.reset_activity_publish_state();
                 }
                 if was_active && replacement.is_none() && !reason.is_empty() {
                     if let Ok(mut error) = self.shared.last_error.lock() {
@@ -567,6 +642,9 @@ impl BrowserBridgeHandle {
                 }
             }
         }
+        if was_active {
+            self.reset_activity_publish_state();
+        }
         if was_active && replacement.is_none() {
             if let Ok(mut error) = self.shared.last_error.lock() {
                 *error = Some("browser-disconnected".into());
@@ -615,6 +693,8 @@ impl BrowserBridgeHandle {
                 active_target: Mutex::new(None),
                 desktop_account_id: Mutex::new(None),
                 last_error: Mutex::new(None),
+                activity_published: AtomicBool::new(false),
+                publish_error: Mutex::new(None),
                 last_message_id: Mutex::new(None),
                 installed_browsers: Vec::new(),
                 app_handle,
@@ -656,6 +736,8 @@ pub fn start(
         active_target: Mutex::new(None),
         desktop_account_id: Mutex::new(None),
         last_error: Mutex::new(None),
+        activity_published: AtomicBool::new(false),
+        publish_error: Mutex::new(None),
         last_message_id: Mutex::new(None),
         installed_browsers,
         app_handle,

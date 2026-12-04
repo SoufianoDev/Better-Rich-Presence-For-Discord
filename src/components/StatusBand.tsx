@@ -49,6 +49,18 @@ const BAND: Record<
     dot: "bg-yellow-accent",
     pulse: true,
   },
+  "browser-publishing": {
+    label: "Sending activity to Discord",
+    band: "bg-surface-black text-ink",
+    dot: "bg-yellow-accent",
+    pulse: true,
+  },
+  "browser-publish-failed": {
+    label: "Discord did not accept the activity",
+    band: "bg-danger text-white",
+    dot: "bg-white",
+    pulse: false,
+  },
   "account-mismatch": {
     label: "Web account differs from Desktop",
     band: "bg-danger text-white",
