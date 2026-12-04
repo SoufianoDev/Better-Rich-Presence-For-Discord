@@ -217,7 +217,7 @@ export function Settings({ settings, onSave, update }: SettingsProps) {
       <Group title="Discord">
         <SettingRow
           label="Use my own Discord Application ID"
-          description="Off: use this fork's build-time Application ID. On: use your own application from Discord Developer Portal."
+          description="Off: use the Application ID configured in this build. On: use your own Application ID from Discord Developer Portal."
         >
           <Toggle
             label="Use my own Discord Application ID"
@@ -253,7 +253,7 @@ export function Settings({ settings, onSave, update }: SettingsProps) {
         )}
         {!draft.use_custom_discord_application_id && (
           <p className="pb-3 text-[12px] leading-snug text-muted-ink">
-            Using this fork's shared Application ID. Development builds without a configured ID need your own ID to connect; your saved custom ID is kept when this switch is off.
+            If this build has no built-in Application ID, enable this option and enter your own ID to connect. The custom ID remains saved when this switch is off.
           </p>
         )}
         <p className="pb-3 text-[12px] leading-snug text-muted-ink">
