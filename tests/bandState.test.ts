@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
-import { getBandState } from "./bandState";
-import type { BrowserBridgeStatus, ConnectionInfo } from "../types";
+import { getBandState } from "../src/utils/bandState";
+import type { BrowserBridgeStatus, ConnectionInfo } from "../src/types";
 
 const disconnected: ConnectionInfo = {
   connected: false,
