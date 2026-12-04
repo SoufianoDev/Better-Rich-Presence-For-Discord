@@ -141,6 +141,30 @@ struct ActivityPublishState {
     error: Option<String>,
 }
 
+impl ActivityPublishState {
+    fn begin(&mut self) -> u64 {
+        self.generation = self.generation.wrapping_add(1);
+        self.published = false;
+        self.error = None;
+        self.generation
+    }
+
+    fn reset(&mut self) {
+        self.generation = self.generation.wrapping_add(1);
+        self.published = false;
+        self.error = None;
+    }
+
+    fn complete(&mut self, generation: u64, error: Option<String>) -> bool {
+        if generation == 0 || self.generation != generation {
+            return false;
+        }
+        self.published = error.is_none();
+        self.error = error;
+        true
+    }
+}
+
 struct BridgeShared {
     enabled: AtomicBool,
     connected_generation: AtomicU64,
@@ -227,10 +251,7 @@ impl BrowserBridgeHandle {
             return 0;
         }
         let generation = if let Ok(mut state) = self.shared.publish_state.lock() {
-            state.generation = state.generation.wrapping_add(1);
-            state.published = false;
-            state.error = None;
-            state.generation
+            state.begin()
         } else {
             return 0;
         };
@@ -254,11 +275,9 @@ impl BrowserBridgeHandle {
             }
         };
         if let Ok(mut state) = self.shared.publish_state.lock() {
-            if state.generation != generation {
+            if !state.complete(generation, error_message) {
                 return;
             }
-            state.published = error_message.is_none();
-            state.error = error_message;
         } else {
             return;
         }
@@ -272,9 +291,7 @@ impl BrowserBridgeHandle {
 
     fn reset_activity_publish_state(&self) {
         if let Ok(mut state) = self.shared.publish_state.lock() {
-            state.generation = state.generation.wrapping_add(1);
-            state.published = false;
-            state.error = None;
+            state.reset();
         }
     }
 
@@ -1261,6 +1278,41 @@ mod tests {
             tab_focused: true,
             selected_at: 0,
         }
+    }
+
+    #[test]
+    fn late_publish_acknowledgements_cannot_mark_a_new_target_live() {
+        let mut state = ActivityPublishState::default();
+        let old_generation = state.begin();
+        let new_generation = state.begin();
+
+        assert_ne!(old_generation, new_generation);
+        assert!(!state.complete(old_generation, None));
+        assert!(!state.published);
+        assert!(state.complete(new_generation, None));
+        assert!(state.published);
+        assert_eq!(state.error, None);
+    }
+
+    #[test]
+    fn clearing_a_target_invalidates_in_flight_publish_responses() {
+        let mut state = ActivityPublishState::default();
+        let generation = state.begin();
+        state.reset();
+
+        assert!(!state.complete(generation, None));
+        assert!(!state.published);
+        assert_eq!(state.error, None);
+    }
+
+    #[test]
+    fn failed_current_publish_stores_the_error_without_marking_live() {
+        let mut state = ActivityPublishState::default();
+        let generation = state.begin();
+
+        assert!(state.complete(generation, Some("RPC rejected activity".into())));
+        assert!(!state.published);
+        assert_eq!(state.error.as_deref(), Some("RPC rejected activity"));
     }
 
     #[test]
