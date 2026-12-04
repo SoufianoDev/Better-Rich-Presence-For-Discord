@@ -1,10 +1,11 @@
 //! Browser bridge transport and Native Messaging host support.
 //!
-//! The browser extension is the only component that talks to Discord Web.
-//! This module authenticates the browser's Native Messaging host over loopback
-//! TCP and forwards validated Rich Presence payloads to the selected browser.
+//! The browser extension supplies Discord Web account and tab context. This
+//! module authenticates the browser's Native Messaging host over loopback TCP,
+//! validates that context, and exposes it to the Browser Mode controller.
+//! Activity is published by the desktop app through Discord RPC, never injected
+//! into Discord Web.
 
-use crate::models::types::PresenceData;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::collections::HashMap;
@@ -15,15 +16,16 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use tauri::{AppHandle, Emitter};
 
 pub const NATIVE_HOST_NAME: &str = "com.soufianodev.better_rich_presence";
 pub const CHROMIUM_EXTENSION_ID: &str = "hekcchkokojjdnppgegdoolncfmklpio";
 pub const FIREFOX_EXTENSION_ID: &str = "discord-web-rich-presence@soufianodev";
 const CONFIG_FILE: &str = "browser-native-host.json";
-const PROTOCOL_VERSION: u64 = 1;
+const PROTOCOL_VERSION: u64 = 2;
 const MAX_MESSAGE_SIZE: usize = 1024 * 1024;
+const STALE_CONNECTION_SECS: u64 = 180;
 
 #[derive(Debug, Clone, Serialize)]
 pub struct BrowserBridgeStatus {
@@ -32,6 +34,17 @@ pub struct BrowserBridgeStatus {
     pub active_browser: Option<String>,
     pub target_tab_id: Option<i64>,
     pub account_name: Option<String>,
+    pub account_username: Option<String>,
+    pub account_avatar_url: Option<String>,
+    pub account_matches_desktop: Option<bool>,
+    pub tab_title: Option<String>,
+    pub tab_visible: Option<bool>,
+    pub tab_focused: Option<bool>,
+    pub selected_at: Option<i64>,
+    pub last_error: Option<String>,
+    pub activity_published: bool,
+    pub publish_error: Option<String>,
+    pub protocol_version: u64,
     pub installed_browsers: Vec<String>,
 }
 
@@ -47,10 +60,57 @@ struct SelectedTarget {
     tab_id: i64,
     account_id: String,
     account_name: String,
+    username: String,
+    avatar_url: Option<String>,
+    tab_title: String,
+    tab_visible: bool,
+    tab_focused: bool,
+    selected_at: i64,
 }
 
 fn is_valid_discord_account_id(value: &str) -> bool {
     (17..=20).contains(&value.len()) && value.bytes().all(|byte| byte.is_ascii_digit())
+}
+
+fn sanitize_text(value: Option<&str>, limit: usize) -> String {
+    value
+        .unwrap_or_default()
+        .chars()
+        .filter(|character| !character.is_control())
+        .take(limit)
+        .collect::<String>()
+        .trim()
+        .to_string()
+}
+
+fn sanitize_avatar_url(value: Option<&str>) -> Option<String> {
+    let value = value?.trim();
+    if value.len() > 512 || value.chars().any(char::is_whitespace) {
+        return None;
+    }
+    if !value.starts_with("https://cdn.discordapp.com/avatars/")
+        && !value.starts_with("https://cdn.discordapp.com/embed/avatars/")
+    {
+        return None;
+    }
+    Some(value.to_string())
+}
+
+fn account_matches(web: Option<&str>, desktop: Option<&str>) -> Option<bool> {
+    match (web, desktop) {
+        (Some(web), Some(desktop)) if !web.is_empty() && !desktop.is_empty() => {
+            Some(web == desktop)
+        }
+        _ => None,
+    }
+}
+
+fn now_timestamp() -> i64 {
+    chrono::Utc::now().timestamp()
+}
+
+fn new_request_id() -> String {
+    generate_token().unwrap_or_else(|_| "request".to_string())
 }
 
 fn should_activate_target(
@@ -71,6 +131,38 @@ fn should_activate_target(
 struct NativeConnection {
     generation: u64,
     writer: TcpStream,
+    last_seen: Instant,
+}
+
+#[derive(Debug, Default)]
+struct ActivityPublishState {
+    generation: u64,
+    published: bool,
+    error: Option<String>,
+}
+
+impl ActivityPublishState {
+    fn begin(&mut self) -> u64 {
+        self.generation = self.generation.wrapping_add(1);
+        self.published = false;
+        self.error = None;
+        self.generation
+    }
+
+    fn reset(&mut self) {
+        self.generation = self.generation.wrapping_add(1);
+        self.published = false;
+        self.error = None;
+    }
+
+    fn complete(&mut self, generation: u64, error: Option<String>) -> bool {
+        if generation == 0 || self.generation != generation {
+            return false;
+        }
+        self.published = error.is_none();
+        self.error = error;
+        true
+    }
 }
 
 struct BridgeShared {
@@ -80,7 +172,10 @@ struct BridgeShared {
     connections: Mutex<HashMap<String, NativeConnection>>,
     browser_targets: Mutex<HashMap<String, SelectedTarget>>,
     active_target: Mutex<Option<SelectedTarget>>,
-    pending_activity: Mutex<Option<Value>>,
+    desktop_account_id: Mutex<Option<String>>,
+    last_error: Mutex<Option<String>>,
+    publish_state: Mutex<ActivityPublishState>,
+    last_message_id: Mutex<Option<String>>,
     installed_browsers: Vec<String>,
     app_handle: AppHandle,
 }
@@ -92,11 +187,24 @@ pub struct BrowserBridgeHandle {
 
 impl BrowserBridgeHandle {
     pub fn set_enabled(&self, enabled: bool) {
-        self.shared.enabled.store(enabled, Ordering::Release);
+        let previous = self.shared.enabled.swap(enabled, Ordering::AcqRel);
+        if previous == enabled {
+            return;
+        }
+        let mode = if enabled { "web" } else { "desktop" };
+        self.broadcast(json!({
+            "protocolVersion": PROTOCOL_VERSION,
+            "type": "mode-changed",
+            "mode": mode
+        }));
         if enabled {
-            self.flush_pending();
+            self.broadcast(json!({
+                "protocolVersion": PROTOCOL_VERSION,
+                "type": "request-account-refresh",
+                "requestId": new_request_id()
+            }));
         } else {
-            self.clear_activity();
+            self.clear_target_state();
         }
         self.emit_status();
     }
@@ -112,19 +220,79 @@ impl BrowserBridgeHandle {
     }
 
     pub fn is_connected(&self) -> bool {
-        let active_browser = self
-            .shared
-            .active_target
-            .lock()
-            .ok()
-            .and_then(|active| active.as_ref().map(|target| target.browser.clone()));
-        let Some(browser) = active_browser else {
-            return false;
-        };
         self.shared
             .connections
             .lock()
-            .is_ok_and(|connections| connections.contains_key(&browser))
+            .is_ok_and(|connections| !connections.is_empty())
+    }
+
+    pub fn set_desktop_account(&self, account_id: Option<&str>) {
+        let changed = if let Ok(mut current) = self.shared.desktop_account_id.lock() {
+            let next = account_id.map(str::to_string);
+            if *current != next {
+                *current = next;
+                true
+            } else {
+                false
+            }
+        } else {
+            false
+        };
+        if changed {
+            self.reset_activity_publish_state();
+        }
+        self.emit_status();
+    }
+
+    /// Begin a new RPC publish and return its generation token. Late responses
+    /// from older targets or modes are ignored.
+    pub fn begin_activity_publish(&self) -> u64 {
+        if !self.is_enabled() {
+            return 0;
+        }
+        let generation = if let Ok(mut state) = self.shared.publish_state.lock() {
+            state.begin()
+        } else {
+            return 0;
+        };
+        self.emit_status();
+        generation
+    }
+
+    pub fn set_activity_publish_result(&self, generation: u64, result: Result<(), String>) {
+        if generation == 0 || !self.is_enabled() {
+            return;
+        }
+        let error_message = match result {
+            Ok(()) => None,
+            Err(message) => {
+                let message = sanitize_text(Some(&message), 160);
+                Some(if message.is_empty() {
+                    "Discord rejected the Rich Presence activity".to_string()
+                } else {
+                    message
+                })
+            }
+        };
+        if let Ok(mut state) = self.shared.publish_state.lock() {
+            if !state.complete(generation, error_message) {
+                return;
+            }
+        } else {
+            return;
+        }
+        self.emit_status();
+    }
+
+    pub fn clear_activity_publish_state(&self) {
+        self.reset_activity_publish_state();
+        self.emit_status();
+    }
+
+    fn reset_activity_publish_state(&self) {
+        if let Ok(mut state) = self.shared.publish_state.lock() {
+            state.reset();
+        }
     }
 
     pub fn status(&self) -> BrowserBridgeStatus {
@@ -145,132 +313,100 @@ impl BrowserBridgeHandle {
             .lock()
             .ok()
             .and_then(|target| target.clone());
+        let desktop_account_id = self
+            .shared
+            .desktop_account_id
+            .lock()
+            .ok()
+            .and_then(|account_id| account_id.clone());
+        let last_error = self
+            .shared
+            .last_error
+            .lock()
+            .ok()
+            .and_then(|error| error.clone());
+        let account_matches_desktop = account_matches(
+            active.as_ref().map(|target| target.account_id.as_str()),
+            desktop_account_id.as_deref(),
+        );
+        let (activity_published, publish_error) = self
+            .shared
+            .publish_state
+            .lock()
+            .map(|state| (state.published, state.error.clone()))
+            .unwrap_or_default();
 
         BrowserBridgeStatus {
             enabled,
             connected_browsers,
             active_browser: active.as_ref().map(|target| target.browser.clone()),
             target_tab_id: active.as_ref().map(|target| target.tab_id),
-            account_name: active.map(|target| target.account_name),
+            account_name: active.as_ref().map(|target| target.account_name.clone()),
+            account_username: active.as_ref().map(|target| target.username.clone()),
+            account_avatar_url: active.as_ref().and_then(|target| target.avatar_url.clone()),
+            account_matches_desktop,
+            tab_title: active.as_ref().map(|target| target.tab_title.clone()),
+            tab_visible: active.as_ref().map(|target| target.tab_visible),
+            tab_focused: active.as_ref().map(|target| target.tab_focused),
+            selected_at: active.as_ref().map(|target| target.selected_at),
+            last_error,
+            activity_published,
+            publish_error,
+            protocol_version: PROTOCOL_VERSION,
             installed_browsers: self.shared.installed_browsers.clone(),
         }
     }
 
-    pub fn set_activity(&self, client_id: u64, data: &PresenceData) -> bool {
-        let configured_id = self.shared.default_client_id.load(Ordering::Acquire);
-        let application_id = if client_id == 0 {
-            configured_id
-        } else {
-            client_id
-        };
-        if application_id == 0 {
-            log::warn!("Browser Mode cannot publish: no Discord Application ID is configured");
-            return false;
+    fn clear_target_state(&self) {
+        self.reset_activity_publish_state();
+        if let Ok(mut targets) = self.shared.browser_targets.lock() {
+            targets.clear();
         }
-
-        let mut assets = serde_json::Map::new();
-        if !data.large_image.is_empty() {
-            assets.insert("large_image".into(), json!(data.large_image));
+        if let Ok(mut active) = self.shared.active_target.lock() {
+            *active = None;
         }
-        if !data.large_text.is_empty() {
-            assets.insert("large_text".into(), json!(data.large_text));
+        if let Ok(mut error) = self.shared.last_error.lock() {
+            *error = None;
         }
-        if !data.small_image.is_empty() {
-            assets.insert("small_image".into(), json!(data.small_image));
-        }
-        if !data.small_text.is_empty() {
-            assets.insert("small_text".into(), json!(data.small_text));
-        }
-
-        let mut activity = json!({
-            "application_id": application_id.to_string(),
-            "name": if data.activity_name.trim().is_empty() { "Better Rich Presence" } else { data.activity_name.trim() },
-            "type": 0,
-            "details": data.details,
-            "state": data.state,
-            "assets": assets
-        });
-        if data.timestamp > 0 {
-            activity["timestamps"] = json!({ "start": data.timestamp });
-        }
-
-        let message = json!({
-            "protocolVersion": PROTOCOL_VERSION,
-            "type": "set-activity",
-            "activity": activity
-        });
-        if let Ok(mut pending) = self.shared.pending_activity.lock() {
-            *pending = Some(message.clone());
-        }
-        self.send_to_active(message);
-        true
     }
 
-    pub fn clear_activity(&self) {
-        if let Ok(mut pending) = self.shared.pending_activity.lock() {
-            *pending = None;
-        }
-        let message = json!({
-            "protocolVersion": PROTOCOL_VERSION,
-            "type": "clear-activity"
-        });
-        let active_browser = self
-            .shared
-            .active_target
-            .lock()
-            .ok()
-            .and_then(|target| target.as_ref().map(|target| target.browser.clone()));
-
-        if let Some(browser) = active_browser {
-            self.send_to_browser(&browser, message);
-        } else if let Ok(mut connections) = self.shared.connections.lock() {
-            for connection in connections.values_mut() {
-                let _ = write_json_line(&mut connection.writer, &message);
+    fn broadcast(&self, message: Value) {
+        let mut failed = Vec::new();
+        if let Ok(mut connections) = self.shared.connections.lock() {
+            for (browser, connection) in connections.iter_mut() {
+                if write_json_line(&mut connection.writer, &message).is_err() {
+                    failed.push(browser.clone());
+                }
+            }
+            for browser in &failed {
+                connections.remove(browser);
             }
         }
-    }
-
-    fn send_to_active(&self, message: Value) {
-        let browser = self
-            .shared
-            .active_target
-            .lock()
-            .ok()
-            .and_then(|target| target.as_ref().map(|target| target.browser.clone()));
-        if let Some(browser) = browser {
-            self.send_to_browser(&browser, message);
+        if !failed.is_empty() {
+            self.emit_status();
         }
     }
 
     fn send_to_browser(&self, browser: &str, message: Value) -> bool {
-        let Ok(mut connections) = self.shared.connections.lock() else {
-            return false;
+        let failed = {
+            let Ok(mut connections) = self.shared.connections.lock() else {
+                return false;
+            };
+            let Some(connection) = connections.get_mut(browser) else {
+                return false;
+            };
+            if write_json_line(&mut connection.writer, &message).is_err() {
+                log::debug!("Browser Native Messaging write failed for {browser}");
+                connections.remove(browser);
+                true
+            } else {
+                false
+            }
         };
-        let Some(connection) = connections.get_mut(browser) else {
-            return false;
-        };
-        if let Err(error) = write_json_line(&mut connection.writer, &message) {
-            log::debug!("Browser Native Messaging write failed for {browser}: {error}");
-            connections.remove(browser);
+        if failed {
             self.emit_status();
-            return false;
         }
-        true
-    }
-
-    fn flush_pending(&self) {
-        if !self.is_enabled() {
-            return;
-        }
-        let pending = self
-            .shared
-            .pending_activity
-            .lock()
-            .ok()
-            .and_then(|activity| activity.clone());
-        if let Some(message) = pending {
-            self.send_to_active(message);
-        }
+        !failed
     }
 
     fn emit_status(&self) {
@@ -284,8 +420,37 @@ impl BrowserBridgeHandle {
         if message.get("protocolVersion").and_then(Value::as_u64) != Some(PROTOCOL_VERSION) {
             return;
         }
+        if let Some(message_id) = message.get("messageId").and_then(Value::as_str) {
+            if let Ok(mut last) = self.shared.last_message_id.lock() {
+                if last.as_deref() == Some(message_id) {
+                    return;
+                }
+                *last = Some(message_id.to_string());
+            }
+        }
+
         match message.get("type").and_then(Value::as_str) {
-            Some("hello") => {}
+            Some("hello") => {
+                let mode = if self.is_enabled() { "web" } else { "desktop" };
+                self.send_to_browser(
+                    browser,
+                    json!({
+                        "protocolVersion": PROTOCOL_VERSION,
+                        "type": "hello-ack",
+                        "mode": mode
+                    }),
+                );
+                if self.is_enabled() {
+                    self.send_to_browser(
+                        browser,
+                        json!({
+                            "protocolVersion": PROTOCOL_VERSION,
+                            "type": "request-account-refresh",
+                            "requestId": new_request_id()
+                        }),
+                    );
+                }
+            }
             Some("target-selected") => {
                 let Some(tab_id) = message.get("tabId").and_then(Value::as_i64) else {
                     return;
@@ -297,19 +462,27 @@ impl BrowserBridgeHandle {
                 else {
                     return;
                 };
-                let account_name = message
-                    .get("accountName")
-                    .and_then(Value::as_str)
-                    .unwrap_or_default()
-                    .trim()
-                    .chars()
-                    .take(48)
-                    .collect::<String>();
+                let account_name =
+                    sanitize_text(message.get("accountName").and_then(Value::as_str), 48);
+                let username = sanitize_text(message.get("username").and_then(Value::as_str), 48);
+                let tab_title = sanitize_text(message.get("tabTitle").and_then(Value::as_str), 128);
+                let avatar_url =
+                    sanitize_avatar_url(message.get("avatarUrl").and_then(Value::as_str));
                 let target = SelectedTarget {
                     browser: browser.to_string(),
                     tab_id,
                     account_id: account_id.to_string(),
-                    account_name,
+                    account_name: if account_name.is_empty() {
+                        username.clone()
+                    } else {
+                        account_name
+                    },
+                    username,
+                    avatar_url,
+                    tab_title,
+                    tab_visible: true,
+                    tab_focused: true,
+                    selected_at: now_timestamp(),
                 };
                 let reason = message
                     .get("reason")
@@ -327,22 +500,13 @@ impl BrowserBridgeHandle {
                     targets.insert(browser.to_string(), target.clone());
                 }
                 if should_activate {
-                    if let Some(previous) = previous
-                        .as_ref()
-                        .filter(|previous| previous.browser != target.browser)
-                    {
-                        self.send_to_browser(
-                            &previous.browser,
-                            json!({
-                                "protocolVersion": PROTOCOL_VERSION,
-                                "type": "clear-activity"
-                            }),
-                        );
-                    }
+                    self.reset_activity_publish_state();
                     if let Ok(mut active) = self.shared.active_target.lock() {
                         *active = Some(target);
                     }
-                    self.flush_pending();
+                    if let Ok(mut error) = self.shared.last_error.lock() {
+                        *error = None;
+                    }
                 }
                 self.emit_status();
             }
@@ -354,6 +518,7 @@ impl BrowserBridgeHandle {
                     .filter(|value| is_valid_discord_account_id(value))
                     .unwrap_or_default()
                     .to_string();
+                let reason = sanitize_text(message.get("reason").and_then(Value::as_str), 64);
                 let mut replacement = None;
                 let mut was_active = false;
                 if let Ok(mut targets) = self.shared.browser_targets.lock() {
@@ -379,31 +544,114 @@ impl BrowserBridgeHandle {
                     }
                 }
                 if was_active {
-                    if replacement.is_some() {
-                        self.flush_pending();
-                    } else {
-                        self.clear_activity();
+                    self.reset_activity_publish_state();
+                }
+                if was_active && replacement.is_none() && !reason.is_empty() {
+                    if let Ok(mut error) = self.shared.last_error.lock() {
+                        *error = Some(reason);
                     }
                 }
                 self.emit_status();
             }
-            Some("activity-result") | Some("tab-state") => {
+            Some("tab-state") => {
+                let Some(tab) = message.get("tab") else {
+                    return;
+                };
+                let Some(tab_id) = tab.get("id").and_then(Value::as_i64) else {
+                    return;
+                };
+                let title = sanitize_text(tab.get("title").and_then(Value::as_str), 128);
+                let visible = tab.get("visible").and_then(Value::as_bool).unwrap_or(true);
+                let focused = tab.get("focused").and_then(Value::as_bool).unwrap_or(false);
+                let updated = self
+                    .shared
+                    .browser_targets
+                    .lock()
+                    .ok()
+                    .and_then(|mut targets| {
+                        targets
+                            .get_mut(browser)
+                            .filter(|target| target.tab_id == tab_id)
+                            .map(|target| {
+                                if !title.is_empty() {
+                                    target.tab_title = title;
+                                }
+                                target.tab_visible = visible;
+                                target.tab_focused = focused;
+                                target.clone()
+                            })
+                    });
+                if let Some(updated) = updated {
+                    if let Ok(mut active) = self.shared.active_target.lock() {
+                        if active.as_ref().is_some_and(|target| {
+                            target.browser == browser && target.tab_id == tab_id
+                        }) {
+                            *active = Some(updated);
+                        }
+                    }
+                    self.emit_status();
+                }
+            }
+            Some("browser-error") => {
+                let code = sanitize_text(message.get("code").and_then(Value::as_str), 64);
+                let detail = sanitize_text(message.get("message").and_then(Value::as_str), 160);
+                let error = if detail.is_empty() {
+                    code
+                } else {
+                    format!("{code}: {detail}")
+                };
+                if !error.is_empty() {
+                    if let Ok(mut last) = self.shared.last_error.lock() {
+                        *last = Some(error);
+                    }
+                }
                 let _ = self.shared.app_handle.emit("browser-bridge-event", message);
+                self.emit_status();
+            }
+            Some("ping") => {
+                self.send_to_browser(
+                    browser,
+                    json!({
+                        "protocolVersion": PROTOCOL_VERSION,
+                        "type": "pong",
+                        "messageId": message.get("messageId").cloned().unwrap_or(Value::Null),
+                        "timestamp": message.get("timestamp").cloned().unwrap_or(Value::Null)
+                    }),
+                );
+            }
+            Some("command-result") => {
+                if message.get("ok").and_then(Value::as_bool) == Some(false) {
+                    let error = sanitize_text(message.get("error").and_then(Value::as_str), 160);
+                    if !error.is_empty() {
+                        if let Ok(mut last) = self.shared.last_error.lock() {
+                            *last = Some(error);
+                        }
+                    }
+                }
+                let _ = self.shared.app_handle.emit("browser-bridge-event", message);
+                self.emit_status();
             }
             _ => {}
         }
     }
 
     fn remove_connection(&self, browser: &str, generation: u64) {
-        if let Ok(mut connections) = self.shared.connections.lock() {
+        let removed = {
+            let Ok(mut connections) = self.shared.connections.lock() else {
+                return;
+            };
             if connections
                 .get(browser)
                 .is_some_and(|connection| connection.generation == generation)
             {
                 connections.remove(browser);
+                true
             } else {
-                return;
+                false
             }
+        };
+        if !removed {
+            return;
         }
 
         let mut replacement = None;
@@ -429,12 +677,40 @@ impl BrowserBridgeHandle {
             }
         }
         if was_active {
-            if replacement.is_some() {
-                self.flush_pending();
-            } else {
-                self.clear_activity();
+            self.reset_activity_publish_state();
+        }
+        if was_active && replacement.is_none() {
+            if let Ok(mut error) = self.shared.last_error.lock() {
+                *error = Some("browser-disconnected".into());
             }
         }
+        self.emit_status();
+    }
+
+    fn prune_stale(&self, max_age: Duration) {
+        let stale = self
+            .shared
+            .connections
+            .lock()
+            .map(|connections| {
+                connections
+                    .iter()
+                    .filter(|(_, connection)| connection.last_seen.elapsed() > max_age)
+                    .map(|(browser, connection)| (browser.clone(), connection.generation))
+                    .collect::<Vec<_>>()
+            })
+            .unwrap_or_default();
+        for (browser, generation) in stale {
+            self.remove_connection(&browser, generation);
+        }
+    }
+
+    pub fn shutdown(&self) {
+        self.broadcast(json!({
+            "protocolVersion": PROTOCOL_VERSION,
+            "type": "shutdown"
+        }));
+        self.clear_target_state();
         self.emit_status();
     }
 }
@@ -449,7 +725,10 @@ impl BrowserBridgeHandle {
                 connections: Mutex::new(HashMap::new()),
                 browser_targets: Mutex::new(HashMap::new()),
                 active_target: Mutex::new(None),
-                pending_activity: Mutex::new(None),
+                desktop_account_id: Mutex::new(None),
+                last_error: Mutex::new(None),
+                publish_state: Mutex::new(ActivityPublishState::default()),
+                last_message_id: Mutex::new(None),
                 installed_browsers: Vec::new(),
                 app_handle,
             }),
@@ -488,7 +767,10 @@ pub fn start(
         connections: Mutex::new(HashMap::new()),
         browser_targets: Mutex::new(HashMap::new()),
         active_target: Mutex::new(None),
-        pending_activity: Mutex::new(None),
+        desktop_account_id: Mutex::new(None),
+        last_error: Mutex::new(None),
+        publish_state: Mutex::new(ActivityPublishState::default()),
+        last_message_id: Mutex::new(None),
         installed_browsers,
         app_handle,
     });
@@ -510,6 +792,15 @@ pub fn start(
                     Err(error) => log::warn!("Browser Native Messaging listener failed: {error}"),
                 }
             }
+        })
+        .map_err(|error| error.to_string())?;
+
+    let monitor_handle = handle.clone();
+    thread::Builder::new()
+        .name("browser-native-monitor".into())
+        .spawn(move || loop {
+            thread::sleep(Duration::from_secs(30));
+            monitor_handle.prune_stale(Duration::from_secs(STALE_CONNECTION_SECS));
         })
         .map_err(|error| error.to_string())?;
 
@@ -562,22 +853,25 @@ fn handle_client(stream: TcpStream, expected_token: String, handle: BrowserBridg
         Ok(stream) => stream,
         Err(_) => return,
     };
+
+    // Write the readiness frame before the connection is reachable by
+    // broadcast/send_to_browser, so two writers never interleave on this stream.
+    let _ = write_json_line(
+        &mut writer,
+        &json!({"protocolVersion": PROTOCOL_VERSION, "type": "host-status", "status": "ready"}),
+    );
     if let Ok(mut connections) = handle.shared.connections.lock() {
         connections.insert(
             browser.clone(),
             NativeConnection {
                 generation,
                 writer: writer_clone,
+                last_seen: Instant::now(),
             },
         );
     }
 
-    let _ = write_json_line(
-        &mut writer,
-        &json!({"protocolVersion": PROTOCOL_VERSION, "type": "host-status", "status": "ready"}),
-    );
     handle.emit_status();
-    handle.flush_pending();
     let _ = reader.get_ref().set_read_timeout(None);
 
     loop {
@@ -585,6 +879,13 @@ fn handle_client(stream: TcpStream, expected_token: String, handle: BrowserBridg
         match reader.read_line(&mut line) {
             Ok(0) => break,
             Ok(_) if line.len() <= MAX_MESSAGE_SIZE => {
+                if let Ok(mut connections) = handle.shared.connections.lock() {
+                    if let Some(connection) = connections.get_mut(&browser) {
+                        if connection.generation == generation {
+                            connection.last_seen = Instant::now();
+                        }
+                    }
+                }
                 if let Ok(message) = serde_json::from_str::<Value>(&line) {
                     if message.get("type").and_then(Value::as_str) == Some("hello") {
                         let detected_browser = message
@@ -607,6 +908,7 @@ fn handle_client(stream: TcpStream, expected_token: String, handle: BrowserBridg
                                             NativeConnection {
                                                 generation,
                                                 writer: writer_clone,
+                                                last_seen: Instant::now(),
                                             },
                                         );
                                         browser = detected_browser.to_string();
@@ -906,7 +1208,9 @@ fn forward_from_browser(mut stream: TcpStream) -> Result<(), String> {
                                 | "tab-state"
                                 | "target-selected"
                                 | "target-unavailable"
-                                | "activity-result"
+                                | "browser-error"
+                                | "ping"
+                                | "command-result"
                         )
                     {
                         continue;
@@ -961,6 +1265,95 @@ mod tests {
     use super::*;
     use std::io::Cursor;
 
+    fn target(browser: &str, tab_id: i64, account_id: &str, account_name: &str) -> SelectedTarget {
+        SelectedTarget {
+            browser: browser.into(),
+            tab_id,
+            account_id: account_id.into(),
+            account_name: account_name.into(),
+            username: String::new(),
+            avatar_url: None,
+            tab_title: String::new(),
+            tab_visible: true,
+            tab_focused: true,
+            selected_at: 0,
+        }
+    }
+
+    #[test]
+    fn late_publish_acknowledgements_cannot_mark_a_new_target_live() {
+        let mut state = ActivityPublishState::default();
+        let old_generation = state.begin();
+        let new_generation = state.begin();
+
+        assert_ne!(old_generation, new_generation);
+        assert!(!state.complete(old_generation, None));
+        assert!(!state.published);
+        assert!(state.complete(new_generation, None));
+        assert!(state.published);
+        assert_eq!(state.error, None);
+    }
+
+    #[test]
+    fn clearing_a_target_invalidates_in_flight_publish_responses() {
+        let mut state = ActivityPublishState::default();
+        let generation = state.begin();
+        state.reset();
+
+        assert!(!state.complete(generation, None));
+        assert!(!state.published);
+        assert_eq!(state.error, None);
+    }
+
+    #[test]
+    fn failed_current_publish_stores_the_error_without_marking_live() {
+        let mut state = ActivityPublishState::default();
+        let generation = state.begin();
+
+        assert!(state.complete(generation, Some("RPC rejected activity".into())));
+        assert!(!state.published);
+        assert_eq!(state.error.as_deref(), Some("RPC rejected activity"));
+    }
+
+    #[test]
+    fn protocol_version_is_two() {
+        assert_eq!(PROTOCOL_VERSION, 2);
+    }
+
+    #[test]
+    fn sanitizes_text_and_bounds_it() {
+        assert_eq!(sanitize_text(Some("  hello\u{0}world  "), 32), "helloworld");
+        assert_eq!(sanitize_text(Some(&"a".repeat(200)), 128).len(), 128);
+    }
+
+    #[test]
+    fn accepts_only_discord_cdn_avatar_urls() {
+        assert_eq!(
+            sanitize_avatar_url(Some(
+                "https://cdn.discordapp.com/avatars/1/hash.png?size=128"
+            ))
+            .as_deref(),
+            Some("https://cdn.discordapp.com/avatars/1/hash.png?size=128")
+        );
+        assert!(sanitize_avatar_url(Some("https://example.com/avatar.png")).is_none());
+        assert!(
+            sanitize_avatar_url(Some("https://cdn.discordapp.com/avatars/1/a b.png")).is_none()
+        );
+    }
+
+    #[test]
+    fn account_match_requires_both_ids() {
+        assert_eq!(
+            account_matches(Some("123456789012345678"), Some("123456789012345678")),
+            Some(true)
+        );
+        assert_eq!(
+            account_matches(Some("123456789012345678"), Some("223456789012345678")),
+            Some(false)
+        );
+        assert_eq!(account_matches(Some("123456789012345678"), None), None);
+    }
+
     #[test]
     fn validates_discord_account_ids_as_decimal_snowflakes() {
         assert!(is_valid_discord_account_id("123456789012345678"));
@@ -971,18 +1364,8 @@ mod tests {
 
     #[test]
     fn background_reconnect_cannot_take_over_a_different_account() {
-        let current = SelectedTarget {
-            browser: "chrome".into(),
-            tab_id: 10,
-            account_id: "123456789012345678".into(),
-            account_name: "Personal".into(),
-        };
-        let next = SelectedTarget {
-            browser: "firefox".into(),
-            tab_id: 20,
-            account_id: "223456789012345678".into(),
-            account_name: "Work".into(),
-        };
+        let current = target("chrome", 10, "123456789012345678", "Personal");
+        let next = target("firefox", 20, "223456789012345678", "Work");
 
         assert!(!should_activate_target(
             Some(&current),
@@ -998,18 +1381,8 @@ mod tests {
 
     #[test]
     fn same_browser_can_fail_over_to_another_tab_with_the_same_account() {
-        let current = SelectedTarget {
-            browser: "chrome".into(),
-            tab_id: 10,
-            account_id: "123456789012345678".into(),
-            account_name: "Personal".into(),
-        };
-        let next = SelectedTarget {
-            browser: "chrome".into(),
-            tab_id: 20,
-            account_id: "123456789012345678".into(),
-            account_name: "Personal".into(),
-        };
+        let current = target("chrome", 10, "123456789012345678", "Personal");
+        let next = target("chrome", 20, "123456789012345678", "Personal");
 
         assert!(should_activate_target(
             Some(&current),
@@ -1020,18 +1393,8 @@ mod tests {
 
     #[test]
     fn another_browser_cannot_take_over_on_reconnect_even_with_same_account() {
-        let current = SelectedTarget {
-            browser: "chrome".into(),
-            tab_id: 10,
-            account_id: "123456789012345678".into(),
-            account_name: "Personal".into(),
-        };
-        let next = SelectedTarget {
-            browser: "firefox".into(),
-            tab_id: 20,
-            account_id: "123456789012345678".into(),
-            account_name: "Personal".into(),
-        };
+        let current = target("chrome", 10, "123456789012345678", "Personal");
+        let next = target("firefox", 20, "123456789012345678", "Personal");
 
         assert!(!should_activate_target(
             Some(&current),
@@ -1047,7 +1410,7 @@ mod tests {
 
     #[test]
     fn reads_a_length_prefixed_native_message() {
-        let payload = br#"{"protocolVersion":1,"type":"hello"}"#;
+        let payload = br#"{"protocolVersion":2,"type":"hello"}"#;
         let mut frame = (payload.len() as u32).to_le_bytes().to_vec();
         frame.extend_from_slice(payload);
 
@@ -1060,7 +1423,7 @@ mod tests {
 
     #[test]
     fn forwards_native_messages_with_a_real_line_separator() {
-        let payload = br#"{"protocolVersion":1,"type":"hello"}"#;
+        let payload = br#"{"protocolVersion":2,"type":"hello"}"#;
         let mut output = Vec::new();
         write_line_delimited_message(&mut output, payload).unwrap();
 

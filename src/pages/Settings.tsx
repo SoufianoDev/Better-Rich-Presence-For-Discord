@@ -19,13 +19,12 @@ const browserNames = (browsers: string[]) =>
   browsers.map((browser) => BROWSER_NAMES[browser] ?? browser).join(", ");
 
 /**
- * Settings edited on this view. `global_enabled` (Share switch) and `priority_mode_enabled`
- * (presence mode in the Apps view) are saved where they are changed, never from here.
+ * Settings edited on this view. Share and presence source are controlled outside
+ * Settings, so saving this form must never overwrite their current values.
  */
 const EDITABLE_KEYS: (keyof SettingsType)[] = [
   "discord_application_id",
   "use_custom_discord_application_id",
-  "browser_mode_enabled",
   "autostart_enabled",
   "claude_code_enabled",
   "claude_code_timeout_minutes",
@@ -218,7 +217,7 @@ export function Settings({ settings, onSave, update }: SettingsProps) {
       <Group title="Discord">
         <SettingRow
           label="Use my own Discord Application ID"
-          description="Off: use this fork's build-time Application ID. On: use your own application from Discord Developer Portal."
+          description="Off: use the Application ID configured in this build. On: use your own Application ID from Discord Developer Portal."
         >
           <Toggle
             label="Use my own Discord Application ID"
@@ -254,21 +253,15 @@ export function Settings({ settings, onSave, update }: SettingsProps) {
         )}
         {!draft.use_custom_discord_application_id && (
           <p className="pb-3 text-[12px] leading-snug text-muted-ink">
-            Using this fork's shared Application ID. Development builds without a configured ID need your own ID to connect; your saved custom ID is kept when this switch is off.
+            If this build has no built-in Application ID, enable this option and enter your own ID to connect. The custom ID remains saved when this switch is off.
           </p>
         )}
-        <SettingRow
-          label="Use Discord Web"
-          description="Browser Mode sends activity to the selected Discord Web tab through the extension. Desktop Mode is used when this is off."
-        >
-          <Toggle
-            label="Use Discord Web"
-            checked={draft.browser_mode_enabled}
-            onChange={(v) => set("browser_mode_enabled", v)}
-          />
-        </SettingRow>
         <p className="pb-3 text-[12px] leading-snug text-muted-ink">
-          Browser Mode requires the Discord Web extension. The desktop app registers its Native Messaging host for supported browsers automatically.
+          Choose Desktop or Web with the selector at the top of the main screen.
+          Browser Mode publishes the selected Discord Web tab through the
+          Discord desktop client, so the Web account must match the desktop
+          account. The desktop app registers its Native Messaging host for
+          supported browsers automatically.
         </p>
         <div className="pb-3 flex flex-col gap-1 text-[12px] leading-snug text-muted-ink">
           <p>
@@ -295,6 +288,11 @@ export function Settings({ settings, onSave, update }: SettingsProps) {
             <p>
               <span className="font-semibold text-ink">Discord account:</span>{" "}
               {browserBridge.account_name || "Account identity unavailable"}
+              {browserBridge.account_matches_desktop === false
+                ? " (does not match Desktop)"
+                : browserBridge.account_matches_desktop === true
+                  ? " (matches Desktop)"
+                  : " (not verified yet)"}
             </p>
           )}
           <p>Install the extension in a registered browser, open Discord Web, then select the signed-in account from the extension popup. Matching and failover use Discord’s numeric user ID; the displayed name is for identification only.</p>

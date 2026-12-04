@@ -215,6 +215,7 @@ pub fn run() {
         tauri::RunEvent::Exit => {
             if let Some(state) = app_handle.try_state::<AppState>() {
                 log::info!("Application exiting, cleanly disconnecting Discord RPC...");
+                state.discord_handle.shutdown_browser_bridge();
                 state
                     .discord_handle
                     .send(crate::models::types::EngineCommand::Disconnect);

@@ -10,7 +10,8 @@
     "tauri": "tauri",
     "assets:generate": "node scripts/generate-colored-icons.mjs",
     "icons:app": "node scripts/generate-app-icons.mjs",
-    "compiler:check": "node scripts/check-react-compiler.mjs"
+    "compiler:check": "node scripts/check-react-compiler.mjs",
+    "test:band": "bun test tests/bandState.test.ts"
   },
   "dependencies": {
     "@tauri-apps/api": "^2.12.5",
