@@ -6,6 +6,17 @@ import { BrowserBridgeStatus } from "../types";
 export function useBrowserBridgeStatus() {
   const [status, setStatus] = useState<BrowserBridgeStatus | null>(null);
 
+  const refresh = async () => {
+    try {
+      const current = await invoke<BrowserBridgeStatus>("get_browser_bridge_status");
+      setStatus(current);
+      return current;
+    } catch (error) {
+      console.error("Failed to refresh Browser Mode status:", error);
+      return null;
+    }
+  };
+
   useEffect(() => {
     let disposed = false;
     let unlisten: UnlistenFn | undefined;
@@ -34,5 +45,5 @@ export function useBrowserBridgeStatus() {
     };
   }, []);
 
-  return status;
+  return { status, refresh };
 }
