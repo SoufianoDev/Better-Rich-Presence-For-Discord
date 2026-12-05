@@ -5,24 +5,24 @@
 
 ## 2. Backend settings
 
-- [ ] 2.1 Persist successful connected-session count
-- [ ] 2.2 Persist the 30-day reminder snooze timestamp
-- [ ] 2.3 Persist permanent reminder dismissal
-- [ ] 2.4 Add defaults and legacy-settings regression tests
+- [x] 2.1 Persist successful connected-session count
+- [x] 2.2 Persist the 30-day reminder snooze timestamp
+- [x] 2.3 Persist permanent reminder dismissal
+- [x] 2.4 Add defaults and legacy-settings regression tests
 
 ## 3. Settings support section
 
-- [ ] 3.1 Add João's profile and original repository links
-- [ ] 3.2 Add SoufianoDev's profile and extension repository links
-- [ ] 3.3 Use accurate and balanced contributor role descriptions
+- [x] 3.1 Add João's profile and original repository links
+- [x] 3.2 Add SoufianoDev's profile and extension repository links
+- [x] 3.3 Use accurate and balanced contributor role descriptions
 
 ## 4. Optional reminder
 
-- [ ] 4.1 Count at most one successful Discord connection per app process
-- [ ] 4.2 Show a compact reminder after three successful sessions
-- [ ] 4.3 Implement 30-day Maybe later snooze
-- [ ] 4.4 Implement permanent Don't show again dismissal
-- [ ] 4.5 Keep the reminder non-modal and optional
+- [x] 4.1 Count at most one successful Discord connection per app process
+- [x] 4.2 Show a compact reminder after three successful sessions
+- [x] 4.3 Implement 30-day Maybe later snooze
+- [x] 4.4 Implement permanent Don't show again dismissal
+- [x] 4.5 Keep the reminder non-modal and optional
 
 ## 5. Verification
 
@@ -34,4 +34,4 @@
 
 ## 6. Documentation
 
-- [ ] 6.1 Update `.agents/AGENTS.md` if conventions or workflows changed (mark N/A otherwise)
+- [x] 6.1 N/A — no repository conventions or workflows changed
