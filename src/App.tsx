@@ -3,6 +3,7 @@ import { Copy, Minus, Square, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { StatusBand } from "./components/StatusBand";
 import { ModeSelector } from "./components/ModeSelector";
+import { FirstRunGuide } from "./components/FirstRunGuide";
 import { getBandState } from "./utils/bandState";
 import { useBrowserBridgeStatus } from "./hooks/useBrowserBridgeStatus";
 import { UpdateBanner } from "./components/UpdateBanner";
@@ -78,6 +79,11 @@ function App() {
     } catch {
       // `updateSettings` already logged it and restored the previous mode.
     }
+  };
+
+  const handleOnboardingComplete = async () => {
+    if (!settings || settings.onboarding_completed) return;
+    await updateSettings({ ...settings, onboarding_completed: true });
   };
 
   const selectViewAt = (index: number) => {
@@ -252,6 +258,9 @@ function App() {
           </div>
         </main>
       </div>
+      {settings && !settings.onboarding_completed && (
+        <FirstRunGuide onComplete={handleOnboardingComplete} />
+      )}
     </div>
   );
 }
