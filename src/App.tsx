@@ -156,7 +156,8 @@ function App() {
   };
 
   const handleBrowserExtensionContinue = async () => {
-    if (!settings || !browserStatus?.connected_browsers.length) return;
+    if (!settings || !browserStatus?.connected_browsers.length || isCheckingBrowserConnection) return;
+    setIsCheckingBrowserConnection(true);
     try {
       await updateSettings({
         ...settings,
@@ -168,6 +169,7 @@ function App() {
     } catch {
       setBrowserActivationError("Could not enable Browser Mode. Desktop Mode is still active.");
     }
+    setIsCheckingBrowserConnection(false);
   };
 
   const handleBrowserDialogBack = () => {
