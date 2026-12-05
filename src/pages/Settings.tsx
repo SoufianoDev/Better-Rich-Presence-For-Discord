@@ -155,7 +155,7 @@ export function Settings({ settings, onSave, update }: SettingsProps) {
   const [isSaving, setIsSaving] = useState(false);
   const [justSaved, setJustSaved] = useState(false);
   const platformStatus = usePlatformStatus();
-  const browserBridge = useBrowserBridgeStatus();
+  const { status: browserBridge } = useBrowserBridgeStatus();
 
   useEffect(() => {
     if (settings && !draft) setDraft(settings);
