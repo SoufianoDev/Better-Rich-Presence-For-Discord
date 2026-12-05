@@ -3,7 +3,6 @@ import { Copy, Minus, Square, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { StatusBand } from "./components/StatusBand";
 import { ModeSelector } from "./components/ModeSelector";
-import { FirstRunGuide } from "./components/FirstRunGuide";
 import { getBandState } from "./utils/bandState";
 import { useBrowserBridgeStatus } from "./hooks/useBrowserBridgeStatus";
 import { UpdateBanner } from "./components/UpdateBanner";
@@ -14,6 +13,7 @@ import { useWindowMaximized } from "./hooks/useWindowMaximized";
 import { Apps } from "./pages/Apps";
 import { Dashboard } from "./pages/Dashboard";
 import { Settings } from "./pages/Settings";
+import { FirstRunGuide } from "./components/FirstRunGuide";
 
 const appWindow = getCurrentWindow();
 
@@ -33,12 +33,12 @@ const windowButton =
 
 function App() {
   const { settings, updateSettings } = useSettings();
+  const [isFirstRunGuideOpen, setIsFirstRunGuideOpen] = useState(false);
   const { presenceState, connectionInfo } = usePresence();
   const browserStatus = useBrowserBridgeStatus();
   const update = useUpdate();
   const isMaximized = useWindowMaximized();
   const [view, setViewState] = useState<View>("now");
-  const [isFirstRunGuideOpen, setIsFirstRunGuideOpen] = useState(false);
   const tabRefs = useRef<(HTMLButtonElement | null)[]>([]);
   const mainRef = useRef<HTMLElement>(null);
 
@@ -64,6 +64,15 @@ function App() {
     }
   };
 
+  const handleOnboardingComplete = async () => {
+    if (!settings) return;
+    setIsFirstRunGuideOpen(true);
+    if (!settings.onboarding_completed) {
+      await updateSettings({ ...settings, onboarding_completed: true });
+    }
+    setIsFirstRunGuideOpen(false);
+  };
+
   const handlePriorityModeChange = async (priorityMode: boolean) => {
     if (!settings || settings.priority_mode_enabled === priorityMode) return;
     try {
@@ -80,15 +89,6 @@ function App() {
     } catch {
       // `updateSettings` already logged it and restored the previous mode.
     }
-  };
-
-  const handleOnboardingComplete = async () => {
-    if (!settings) return;
-    setIsFirstRunGuideOpen(true);
-    if (!settings.onboarding_completed) {
-      await updateSettings({ ...settings, onboarding_completed: true });
-    }
-    setIsFirstRunGuideOpen(false);
   };
 
   const selectViewAt = (index: number) => {
@@ -116,6 +116,9 @@ function App() {
 
   return (
     <div className="w-full h-screen flex flex-col bg-canvas text-ink overflow-hidden">
+      {settings && (!settings.onboarding_completed || isFirstRunGuideOpen) && (
+        <FirstRunGuide onComplete={handleOnboardingComplete} />
+      )}
       {/* ── Title bar: one row at every width ── */}
       <header
         data-tauri-drag-region
@@ -264,9 +267,6 @@ function App() {
           </div>
         </main>
       </div>
-      {settings && (!settings.onboarding_completed || isFirstRunGuideOpen) && (
-        <FirstRunGuide onComplete={handleOnboardingComplete} />
-      )}
     </div>
   );
 }
