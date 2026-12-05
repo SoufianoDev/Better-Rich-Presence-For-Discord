@@ -3,6 +3,7 @@ import { Copy, Minus, Square, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { StatusBand } from "./components/StatusBand";
 import { ModeSelector } from "./components/ModeSelector";
+import { BrowserModeActivationDialog } from "./components/BrowserModeActivationDialog";
 import { getBandState } from "./utils/bandState";
 import { useBrowserBridgeStatus } from "./hooks/useBrowserBridgeStatus";
 import { UpdateBanner } from "./components/UpdateBanner";
@@ -33,10 +34,13 @@ const windowButton =
 function App() {
   const { settings, updateSettings } = useSettings();
   const { presenceState, connectionInfo } = usePresence();
-  const browserStatus = useBrowserBridgeStatus();
+  const { status: browserStatus, refresh: refreshBrowserStatus } = useBrowserBridgeStatus();
   const update = useUpdate();
   const isMaximized = useWindowMaximized();
   const [view, setViewState] = useState<View>("now");
+  const [browserDialog, setBrowserDialog] = useState<"warning" | "extension" | null>(null);
+  const [isCheckingBrowserConnection, setIsCheckingBrowserConnection] = useState(false);
+  const [browserActivationError, setBrowserActivationError] = useState<string | null>(null);
   const tabRefs = useRef<(HTMLButtonElement | null)[]>([]);
   const mainRef = useRef<HTMLElement>(null);
 
@@ -71,13 +75,102 @@ function App() {
     }
   };
 
+  const activateBrowserMode = async (sourceSettings: NonNullable<typeof settings>) => {
+    setIsCheckingBrowserConnection(true);
+    setBrowserActivationError(null);
+
+    const currentStatus = await refreshBrowserStatus();
+    if (!currentStatus) {
+      setBrowserDialog("extension");
+      setBrowserActivationError("Could not check the extension connection. Try again.");
+      setIsCheckingBrowserConnection(false);
+      return;
+    }
+
+    if (currentStatus.connected_browsers.length === 0) {
+      setBrowserDialog("extension");
+      setIsCheckingBrowserConnection(false);
+      return;
+    }
+
+    try {
+      await updateSettings({ ...sourceSettings, browser_mode_enabled: true });
+      setBrowserDialog(null);
+      setBrowserActivationError(null);
+    } catch {
+      setBrowserActivationError("Could not enable Browser Mode. Desktop Mode is still active.");
+      setBrowserDialog("extension");
+    }
+    setIsCheckingBrowserConnection(false);
+  };
+
   const handleBrowserModeChange = async (browserMode: boolean) => {
     if (!settings || settings.browser_mode_enabled === browserMode) return;
-    try {
-      await updateSettings({ ...settings, browser_mode_enabled: browserMode });
-    } catch {
-      // `updateSettings` already logged it and restored the previous mode.
+
+    if (!browserMode) {
+      try {
+        await updateSettings({ ...settings, browser_mode_enabled: false });
+        setBrowserDialog(null);
+        setBrowserActivationError(null);
+      } catch {
+        // `updateSettings` already logged it and restored the previous mode.
+      }
+      return;
     }
+
+    if (!settings.browser_mode_warning_acknowledged) {
+      setBrowserActivationError(null);
+      setBrowserDialog("warning");
+      return;
+    }
+
+    await activateBrowserMode(settings);
+  };
+
+  const handleBrowserWarningContinue = async () => {
+    if (!settings || isCheckingBrowserConnection) return;
+    const acknowledgedSettings = {
+      ...settings,
+      browser_mode_warning_acknowledged: true,
+    };
+
+    try {
+      await updateSettings(acknowledgedSettings);
+      await activateBrowserMode(acknowledgedSettings);
+    } catch {
+      setBrowserActivationError("Could not save your choice. Please try again.");
+    }
+  };
+
+  const handleBrowserExtensionRetry = async () => {
+    if (isCheckingBrowserConnection) return;
+    setIsCheckingBrowserConnection(true);
+    setBrowserActivationError(null);
+    const currentStatus = await refreshBrowserStatus();
+    if (!currentStatus) {
+      setBrowserActivationError("Could not read the extension connection status. Try again.");
+    }
+    setIsCheckingBrowserConnection(false);
+  };
+
+  const handleBrowserExtensionContinue = async () => {
+    if (!settings || !browserStatus?.connected_browsers.length) return;
+    try {
+      await updateSettings({
+        ...settings,
+        browser_mode_warning_acknowledged: true,
+        browser_mode_enabled: true,
+      });
+      setBrowserDialog(null);
+      setBrowserActivationError(null);
+    } catch {
+      setBrowserActivationError("Could not enable Browser Mode. Desktop Mode is still active.");
+    }
+  };
+
+  const handleBrowserDialogBack = () => {
+    setBrowserDialog(null);
+    setBrowserActivationError(null);
   };
 
   const selectViewAt = (index: number) => {
@@ -173,6 +266,7 @@ function App() {
         onChange={handleBrowserModeChange}
         browserStatus={browserStatus}
         discordConnected={connectionInfo.connected}
+        disabled={browserDialog !== null || isCheckingBrowserConnection}
       />
 
       {/* ── Update banner: only while a newer version is on offer ── */}
@@ -252,6 +346,18 @@ function App() {
           </div>
         </main>
       </div>
+      {browserDialog && (
+        <BrowserModeActivationDialog
+          step={browserDialog}
+          status={browserStatus}
+          isRefreshing={isCheckingBrowserConnection}
+          error={browserActivationError}
+          onBack={handleBrowserDialogBack}
+          onAccept={handleBrowserWarningContinue}
+          onRefresh={handleBrowserExtensionRetry}
+          onContinue={handleBrowserExtensionContinue}
+        />
+      )}
     </div>
   );
 }
