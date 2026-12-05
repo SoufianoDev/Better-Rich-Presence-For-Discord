@@ -24,11 +24,11 @@
 
 ## 5. Verification
 
-- [ ] 5.1 Run Rust unit tests for settings defaults and legacy deserialization
-- [ ] 5.2 Run `npm run build`
-- [ ] 5.3 Run `npm run compiler:check`
+- [x] 5.1 Run Rust unit tests for settings defaults and legacy deserialization (GitHub Actions)
+- [x] 5.2 Run `bun run build` (GitHub Actions)
+- [x] 5.3 Run `bun run compiler:check` (GitHub Actions)
 - [ ] 5.4 Manually verify fresh-install onboarding, skip, completion, and upgrade migration
-- [ ] 5.5 Run the relevant GitHub Actions checks
+- [x] 5.5 Run the relevant GitHub Actions checks on Ubuntu and Windows
 
 ## 6. Documentation
 
