@@ -20,7 +20,7 @@
 ## 4. Documentation
 
 - [x] 4.1 Clarify in README that official fork releases use the fork's built-in Application ID and that a personal ID is optional
-- [ ] 4.2 Ensure local development build guidance remains accurate
+- [x] 4.2 Confirmed `docs/Releasing.md` already documents that local builds without a built-in ID require a personal ID
 
 ## 5. Verification
 
