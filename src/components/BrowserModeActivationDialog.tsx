@@ -261,11 +261,14 @@ export function BrowserModeActivationDialog({
                     For Chrome, Chromium, Edge, Brave, or Vivaldi: extract the
                     package, open the browser's extensions page, enable
                     Developer mode, choose Load unpacked, and select the
-                    extracted Chromium folder.
+                    directory that directly contains manifest.json. For a
+                    Releases ZIP this is the chromium folder; for a Verify
+                    artifact it is the artifact extraction directory.
                   </li>
                   <li>
-                    For Firefox: follow the repository's Firefox instructions.
-                    Unsigned development builds can only be loaded temporarily
+                    For Firefox: follow the repository's Firefox instructions
+                    and select manifest.json from the extracted firefox folder
+                    or artifact directory. Unsigned builds load temporarily
                     and are removed when Firefox restarts.
                   </li>
                   <li>
