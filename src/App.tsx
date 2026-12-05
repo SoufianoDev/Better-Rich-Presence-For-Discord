@@ -2,6 +2,7 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { Copy, Minus, Square, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { StatusBand } from "./components/StatusBand";
+import { SupportReminder } from "./components/SupportReminder";
 import { ModeSelector } from "./components/ModeSelector";
 import { getBandState } from "./utils/bandState";
 import { useBrowserBridgeStatus } from "./hooks/useBrowserBridgeStatus";
@@ -39,6 +40,8 @@ function App() {
   const [view, setViewState] = useState<View>("now");
   const tabRefs = useRef<(HTMLButtonElement | null)[]>([]);
   const mainRef = useRef<HTMLElement>(null);
+  const previousReadyConnectionRef = useRef(false);
+  const countedSuccessfulSessionRef = useRef(false);
 
   // The views share one scroll area, so each view opens at its top.
   const setView = (next: View) => {
@@ -93,6 +96,63 @@ function App() {
     else if (e.key === "End") selectViewAt(VIEWS.length - 1);
     else return;
     e.preventDefault();
+  };
+
+  useEffect(() => {
+    if (!settings) return;
+
+    const connectionReady =
+      connectionInfo.connected && connectionInfo.state === "Connected";
+    const becameReady = connectionReady && !previousReadyConnectionRef.current;
+    previousReadyConnectionRef.current = connectionReady;
+
+    if (
+      !settings.global_enabled ||
+      !becameReady ||
+      countedSuccessfulSessionRef.current
+    ) {
+      return;
+    }
+
+    countedSuccessfulSessionRef.current = true;
+    const nextSessionCount = Math.min(settings.support_successful_sessions + 1, 1000);
+    void updateSettings({
+      ...settings,
+      support_successful_sessions: nextSessionCount,
+    }).catch((error) => {
+      countedSuccessfulSessionRef.current = false;
+      console.error("Failed to record a successful Discord session:", error);
+    });
+  }, [settings, connectionInfo.connected, connectionInfo.state, updateSettings]);
+
+  const showSupportReminder = Boolean(
+    settings &&
+      view === "now" &&
+      settings.global_enabled &&
+      settings.support_successful_sessions >= 3 &&
+      !settings.support_prompt_dismissed &&
+      settings.support_prompt_snoozed_until <= Date.now()
+  );
+
+  const handleSupportMaybeLater = async () => {
+    if (!settings) return;
+    try {
+      await updateSettings({
+        ...settings,
+        support_prompt_snoozed_until: Date.now() + 30 * 24 * 60 * 60 * 1000,
+      });
+    } catch {
+      console.error("Failed to snooze the developer support reminder.");
+    }
+  };
+
+  const handleSupportDismiss = async () => {
+    if (!settings) return;
+    try {
+      await updateSettings({ ...settings, support_prompt_dismissed: true });
+    } catch {
+      console.error("Failed to dismiss the developer support reminder.");
+    }
   };
 
   useEffect(() => {
@@ -214,6 +274,12 @@ function App() {
         {/* ── Views: all mounted, only the selected one visible ── */}
         <main ref={mainRef} className="flex-1 overflow-y-auto">
           <div className={`${COLUMN} pt-2 pb-6`}>
+            {showSupportReminder && (
+              <SupportReminder
+                onMaybeLater={handleSupportMaybeLater}
+                onDismiss={handleSupportDismiss}
+              />
+            )}
             <section
               id="panel-now"
               role="tabpanel"

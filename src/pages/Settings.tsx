@@ -433,6 +433,58 @@ export function Settings({ settings, onSave, update }: SettingsProps) {
       <Group title="Activity detection">
         <DetectionDetails status={platformStatus} />
       </Group>
+      <Group title="Support the Developers">
+        <p className="py-3 text-[12px] leading-relaxed text-muted-ink">
+          Better Rich Presence is an open-source project built by its original
+          maintainer and contributors. Supporting either repository is optional.
+        </p>
+        <SettingRow
+          label="João Camilo Mallmann"
+          description="Original creator and maintainer"
+        >
+          <div className="flex shrink-0 flex-col items-end gap-1">
+            <a
+              href="https://github.com/Joao-Camilo-Mallmann"
+              target="_blank"
+              rel="noreferrer"
+              className="text-[11px] font-bold text-link underline underline-offset-2"
+            >
+              Follow on GitHub
+            </a>
+            <a
+              href="https://github.com/Joao-Camilo-Mallmann/Better-Rich-Presence-For-Discord"
+              target="_blank"
+              rel="noreferrer"
+              className="text-[11px] font-bold text-link underline underline-offset-2"
+            >
+              Star the original project
+            </a>
+          </div>
+        </SettingRow>
+        <SettingRow
+          label="SoufianoDev"
+          description="Contributor and Browser Mode developer"
+        >
+          <div className="flex shrink-0 flex-col items-end gap-1">
+            <a
+              href="https://github.com/SoufianoDev"
+              target="_blank"
+              rel="noreferrer"
+              className="text-[11px] font-bold text-link underline underline-offset-2"
+            >
+              Follow on GitHub
+            </a>
+            <a
+              href="https://github.com/SoufianoDev/Discord-Web-Rich-Presence-Extension"
+              target="_blank"
+              rel="noreferrer"
+              className="text-[11px] font-bold text-link underline underline-offset-2"
+            >
+              Star the browser extension
+            </a>
+          </div>
+        </SettingRow>
+      </Group>
 
       {/* Save bar stays at the bottom of the view while scrolling */}
       <div
