@@ -143,7 +143,7 @@ Browser Mode uses Discord Web to provide the selected tab and account context. T
 
 Before using it:
 
-1. Install the companion extension from its [GitHub Releases](https://github.com/SoufianoDev/Discord-Web-Rich-Presence-Extension/releases) page when a package is available. Follow the extension repository's browser-specific installation guide.
+1. Download the companion extension from its [GitHub Releases](https://github.com/SoufianoDev/Discord-Web-Rich-Presence-Extension/releases) page when a package is available. Until the first tagged release is published, use the latest successful [Verify workflow](https://github.com/SoufianoDev/Discord-Web-Rich-Presence-Extension/actions/workflows/verify.yml) run and download the Chromium or Firefox artifact. Follow the extension repository's browser-specific installation guide.
 2. Open Discord Web and sign in to the account you want to use.
 3. Open the extension popup, select the Discord Web tab, and choose **Use this account**.
 4. In Better Rich Presence, select **Browser** in the mode selector. The first activation explains the experimental status and checks for a live extension connection.
