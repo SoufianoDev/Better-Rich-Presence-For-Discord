@@ -220,19 +220,21 @@ export function BrowserModeActivationDialog({
                 ) : registeredBrowsers.length > 0 ? (
                   <>
                     <p className="text-[12px] font-semibold text-yellow-accent">
-                      Browser profiles detected: {browserNames(registeredBrowsers)}
+                      Native Messaging host registered for: {browserNames(registeredBrowsers)}
                     </p>
                     <p className="text-[11px] leading-relaxed text-muted-ink">
-                      No extension is connected to these profiles yet. Open a
-                      supported browser, make sure the extension is enabled,
-                      then check again.
+                      The desktop app registered its connection host for these
+                      browsers, but no extension is connected right now. Open
+                      one of them, enable the extension, select your Discord
+                      Web tab in its popup, then check again.
                     </p>
                   </>
                 ) : (
                   <p className="text-[12px] leading-relaxed text-muted-ink">
-                    No supported browser profile or active extension connection
-                    was detected. Install or open one of the supported browsers,
-                    then try again.
+                    No supported browser registration or active extension
+                    connection was detected. Install or open a supported browser,
+                    restart Better Rich Presence so it can register Native
+                    Messaging, then install or enable the extension and check again.
                   </p>
                 )}
               </div>
