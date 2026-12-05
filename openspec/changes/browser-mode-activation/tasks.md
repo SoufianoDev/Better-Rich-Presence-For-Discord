@@ -25,9 +25,9 @@
 
 ## 5. Verification
 
-- [ ] 5.1 Run Rust tests and verify legacy settings migration
-- [ ] 5.2 Run `npm run build`
-- [ ] 5.3 Run `npm run compiler:check`
+- [x] 5.1 Run Rust tests and verify legacy settings migration (GitHub Actions)
+- [x] 5.2 Run `bun run build` (GitHub Actions)
+- [x] 5.3 Run `bun run compiler:check` (GitHub Actions)
 - [ ] 5.4 Test warning acceptance, decline, and persistence
 - [ ] 5.5 Test extension connection, disconnected states, and retry
 - [ ] 5.6 Test Desktop Mode is unaffected
