@@ -5,23 +5,23 @@
 
 ## 2. Settings and status
 
-- [ ] 2.1 Persist the Browser Mode warning acknowledgement
-- [ ] 2.2 Expose a refresh operation from the Browser Bridge status hook
-- [ ] 2.3 Keep Browser Mode disabled until a live extension connection exists
+- [x] 2.1 Persist the Browser Mode warning acknowledgement
+- [x] 2.2 Expose a refresh operation from the Browser Bridge status hook
+- [x] 2.3 Keep Browser Mode disabled until a live extension connection exists
 
 ## 3. Frontend flow
 
-- [ ] 3.1 Add the experimental warning dialog
-- [ ] 3.2 Add the extension-not-detected setup dialog
-- [ ] 3.3 Add browser-specific installation and troubleshooting instructions
-- [ ] 3.4 Add Check again and Continue actions
-- [ ] 3.5 Keep Desktop Mode selected on cancellation
-- [ ] 3.6 Use Browser Mode naming consistently
+- [x] 3.1 Add the experimental warning dialog
+- [x] 3.2 Add the extension-not-detected setup dialog
+- [x] 3.3 Add browser-specific installation and troubleshooting instructions
+- [x] 3.4 Add Check again and Continue actions
+- [x] 3.5 Keep Desktop Mode selected on cancellation
+- [x] 3.6 Use Browser Mode naming consistently
 
 ## 4. Documentation
 
-- [ ] 4.1 Replace the outdated Beta label with the status supported by current end-to-end test evidence
-- [ ] 4.2 Document the current Discord Desktop RPC dependency and same-account requirement
+- [x] 4.1 Replace the outdated Beta label with the status supported by current end-to-end test evidence
+- [x] 4.2 Document the current Discord Desktop RPC dependency and same-account requirement
 
 ## 5. Verification
 
@@ -34,4 +34,4 @@
 
 ## 6. Documentation
 
-- [ ] 6.1 Update `.agents/AGENTS.md` if conventions, workflows, or reference docs changed (mark N/A otherwise)
+- [x] 6.1 N/A — no repository conventions or workflows changed
