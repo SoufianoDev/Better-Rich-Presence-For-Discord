@@ -156,8 +156,19 @@ function App() {
   };
 
   const handleBrowserExtensionContinue = async () => {
-    if (!settings || !browserStatus?.connected_browsers.length || isCheckingBrowserConnection) return;
+    if (!settings || isCheckingBrowserConnection) return;
     setIsCheckingBrowserConnection(true);
+    setBrowserActivationError(null);
+
+    const currentStatus = await refreshBrowserStatus();
+    if (!currentStatus || currentStatus.connected_browsers.length === 0) {
+      setBrowserActivationError(
+        "The extension is no longer connected. Check the browser and try again.",
+      );
+      setIsCheckingBrowserConnection(false);
+      return;
+    }
+
     try {
       await updateSettings({
         ...settings,
