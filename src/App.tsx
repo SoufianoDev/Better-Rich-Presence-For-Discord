@@ -38,6 +38,7 @@ function App() {
   const update = useUpdate();
   const isMaximized = useWindowMaximized();
   const [view, setViewState] = useState<View>("now");
+  const [isFirstRunGuideOpen, setIsFirstRunGuideOpen] = useState(false);
   const tabRefs = useRef<(HTMLButtonElement | null)[]>([]);
   const mainRef = useRef<HTMLElement>(null);
 
@@ -82,8 +83,11 @@ function App() {
   };
 
   const handleOnboardingComplete = async () => {
-    if (!settings || settings.onboarding_completed) return;
-    await updateSettings({ ...settings, onboarding_completed: true });
+    if (!settings) return;
+    if (!settings.onboarding_completed) {
+      await updateSettings({ ...settings, onboarding_completed: true });
+    }
+    setIsFirstRunGuideOpen(false);
   };
 
   const selectViewAt = (index: number) => {
@@ -253,12 +257,13 @@ function App() {
                 settings={settings}
                 onSave={updateSettings}
                 update={update}
+                onOpenFirstRunGuide={() => setIsFirstRunGuideOpen(true)}
               />
             </section>
           </div>
         </main>
       </div>
-      {settings && !settings.onboarding_completed && (
+      {settings && (!settings.onboarding_completed || isFirstRunGuideOpen) && (
         <FirstRunGuide onComplete={handleOnboardingComplete} />
       )}
     </div>
