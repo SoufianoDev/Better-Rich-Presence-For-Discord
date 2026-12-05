@@ -94,7 +94,7 @@
 
 ---
 
-**Better Rich Presence** (Better RPC) is a free, open-source Discord Rich Presence app for Windows and Linux. It detects the app you are using and shows it on your Discord profile automatically. 280+ apps work out of the box, code editors such as VS Code, Cursor, JetBrains IDEs, Neovim, and Zed get a programming-language icon, and Claude Code sessions show up live. It connects to Discord Desktop through local IPC and does not request a Discord account token or login. It uses the original project's public Discord Application ID by default; users can optionally set their own ID in Settings, where it is saved locally, or override it at startup with an environment variable. See [SECURITY.md](SECURITY.md) for the remaining release blockers.
+**Better Rich Presence** (Better RPC) is a free, open-source Discord Rich Presence app for Windows and Linux. It detects the app you are using and shows it on your Discord profile automatically. 280+ apps work out of the box, code editors such as VS Code, Cursor, JetBrains IDEs, Neovim, and Zed get a programming-language icon, and Claude Code sessions show up live. It connects to Discord Desktop through local IPC and does not request a Discord account token or login. Official releases use the fork's built-in Discord Application ID; users can optionally set an Application ID they own in Settings, where it is saved locally, or override it at startup with an environment variable. Local development builds may need a personal ID when no build-time ID is configured. See [SECURITY.md](SECURITY.md) for the remaining release blockers.
 
 ## Features
 
@@ -150,7 +150,7 @@ Browser Mode remains experimental because the extension uses undocumented Discor
 
 ### Discord Application ID
 
-The original Better Rich Presence Application ID is used by default, so no setup is required. To use an application you own, turn on **Use my own Discord Application ID** in **Settings → Discord**, then paste its Application ID from [Discord Developer Portal → General Information](https://discord.com/developers/applications). The value is saved locally; turning the toggle off switches back to the original ID without deleting your custom ID. No bot token or client secret is needed.
+Official releases use this fork's built-in Discord Application ID, so no setup is required. To use an application you own, turn on **Use my own Discord Application ID** in **Settings → Discord**, then paste its Application ID from [Discord Developer Portal → General Information](https://discord.com/developers/applications). The value is saved locally; turning the toggle off switches back to the built-in ID without deleting your custom ID. Local development builds may not include a built-in ID, in which case you can enter an ID you own. No bot token or client secret is needed.
 
 You can also override the saved value for a launch with the same environment variable on Linux and Windows:
 
@@ -222,7 +222,7 @@ A free, MIT-licensed desktop app that sets your Discord Rich Presence automatica
 
 ### Do I need a Discord Developer Portal application or a token?
 
-No. The app uses the original project's public Application ID by default. You can optionally use your own ID from Developer Portal → General Information. The ID is saved locally; no bot token, client secret, or Discord account login is requested.
+No. Official releases use the fork's built-in Application ID, so no Developer Portal setup is needed. You can optionally use your own ID from Developer Portal → General Information. The ID is saved locally; no bot token, client secret, or Discord account login is requested.
 
 ### Does it work on both Windows and Linux?
 
