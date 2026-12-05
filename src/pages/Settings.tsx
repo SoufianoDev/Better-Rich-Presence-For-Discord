@@ -257,7 +257,7 @@ export function Settings({ settings, onSave, update }: SettingsProps) {
           </p>
         )}
         <p className="pb-3 text-[12px] leading-snug text-muted-ink">
-          Choose Desktop or Web with the selector at the top of the main screen.
+          Choose Desktop or Browser with the selector at the top of the main screen.
           Browser Mode publishes the selected Discord Web tab through the
           Discord desktop client, so the Web account must match the desktop
           account. The desktop app registers its Native Messaging host for
