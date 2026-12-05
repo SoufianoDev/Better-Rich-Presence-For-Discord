@@ -129,6 +129,7 @@ function App() {
 
   const handleBrowserWarningContinue = async () => {
     if (!settings || isCheckingBrowserConnection) return;
+    setIsCheckingBrowserConnection(true);
     const acknowledgedSettings = {
       ...settings,
       browser_mode_warning_acknowledged: true,
@@ -139,6 +140,7 @@ function App() {
       await activateBrowserMode(acknowledgedSettings);
     } catch {
       setBrowserActivationError("Could not save your choice. Please try again.");
+      setIsCheckingBrowserConnection(false);
     }
   };
 
