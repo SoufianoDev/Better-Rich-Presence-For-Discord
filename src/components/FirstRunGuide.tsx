@@ -226,6 +226,11 @@ export function FirstRunGuide({ onComplete }: FirstRunGuideProps) {
                   Discord Application ID. You can continue without creating
                   your own Discord application.
                 </p>
+                <p className="text-[11px] leading-relaxed text-muted-ink">
+                  Local development builds may not include a built-in ID. If
+                  you're running a development build and Discord cannot connect,
+                  enter an Application ID you own in Settings → Discord.
+                </p>
               </div>
               <div className="flex flex-col gap-2">
                 <p className="text-[13px] font-bold text-ink">
