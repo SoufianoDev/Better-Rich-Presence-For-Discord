@@ -60,7 +60,7 @@ export function SupportReminder({
           rel="noreferrer"
           className="text-[10px] font-semibold text-muted-ink underline underline-offset-2"
         >
-          João Camilo Mallmann · Original creator
+          Follow João on GitHub
         </a>
         <a
           href={links.extensionRepository}
@@ -68,7 +68,7 @@ export function SupportReminder({
           rel="noreferrer"
           className="text-[10px] font-semibold text-muted-ink underline underline-offset-2"
         >
-          Browser extension repository
+          Star the browser extension
         </a>
         <div className="ml-auto flex items-center gap-3">
           <button
