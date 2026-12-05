@@ -32,4 +32,4 @@
 
 ## 6. Documentation
 
-- [ ] 6.1 Update `.agents/AGENTS.md` if conventions, workflows, or reference docs changed (mark N/A otherwise)
+- [x] 6.1 N/A — no repository conventions or workflows changed
