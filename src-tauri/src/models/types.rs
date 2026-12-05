@@ -995,5 +995,4 @@ mod tests {
         assert!(parsed.discord_application_id.is_empty());
         assert!(!parsed.use_custom_discord_application_id);
     }
-
 }
