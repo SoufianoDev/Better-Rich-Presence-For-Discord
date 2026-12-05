@@ -61,6 +61,12 @@ export interface Settings {
   claude_code_show_chat_title: boolean;
   /** Whether new versions are looked up automatically */
   update_check_enabled: boolean;
+  /** Number of separate sessions that successfully connected to Discord. */
+  support_successful_sessions: number;
+  /** Unix timestamp in milliseconds until the support reminder stays hidden. */
+  support_prompt_snoozed_until: number;
+  /** Whether the user permanently dismissed the support reminder. */
+  support_prompt_dismissed: boolean;
 }
 
 export type UpdatePhase =
