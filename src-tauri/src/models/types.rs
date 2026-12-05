@@ -403,6 +403,10 @@ pub struct Settings {
     pub priority_mode_enabled: bool,
     /// Master switch to enable/disable the rich presence entirely.
     pub global_enabled: bool,
+    /// Whether the first-run guide has been completed or skipped.
+    /// Missing in older settings files means the user has already used the app.
+    #[serde(default = "default_onboarding_completed")]
+    pub onboarding_completed: bool,
     /// Whether an active Claude Code session takes priority over window detection.
     #[serde(default = "default_claude_code_enabled")]
     pub claude_code_enabled: bool,
@@ -418,10 +422,6 @@ pub struct Settings {
     /// Whether new versions are looked up automatically.
     #[serde(default = "default_update_check_enabled")]
     pub update_check_enabled: bool,
-    /// Whether the first-run guide has been completed or skipped.
-    /// Missing in older settings files means the user has already used the app.
-    #[serde(default = "default_onboarding_completed")]
-    pub onboarding_completed: bool,
 }
 
 impl Default for Settings {
@@ -438,12 +438,12 @@ impl Default for Settings {
             settle_delay_seconds: 3,
             priority_mode_enabled: true,
             global_enabled: true,
+            onboarding_completed: false,
             claude_code_enabled: default_claude_code_enabled(),
             claude_code_port: default_claude_code_port(),
             claude_code_timeout_minutes: default_claude_code_timeout_minutes(),
             claude_code_show_chat_title: default_claude_code_show_chat_title(),
             update_check_enabled: default_update_check_enabled(),
-            onboarding_completed: false,
         }
     }
 }
@@ -942,6 +942,27 @@ mod tests {
     }
 
     #[test]
+    fn fresh_settings_show_first_run_onboarding() {
+        assert!(!Settings::default().onboarding_completed);
+    }
+
+    #[test]
+    fn legacy_settings_default_to_completed_onboarding() {
+        let legacy = r#"{
+            "idle_enabled": true,
+            "idle_threshold_minutes": 10,
+            "idle_message": "Away",
+            "autostart_enabled": false,
+            "debounce_seconds": 15,
+            "settle_delay_seconds": 3,
+            "priority_mode_enabled": true,
+            "global_enabled": true
+        }"#;
+        let parsed: Settings = serde_json::from_str(legacy).unwrap();
+        assert!(parsed.onboarding_completed);
+    }
+
+    #[test]
     fn discord_application_id_parser_rejects_invalid_ids() {
         for invalid in ["", "123", "0000000000000000000", "12345678901234567x"] {
             assert_eq!(parse_discord_application_id(invalid), None);
@@ -973,11 +994,6 @@ mod tests {
         assert!(!parsed.claude_code_show_chat_title);
         assert!(parsed.discord_application_id.is_empty());
         assert!(!parsed.use_custom_discord_application_id);
-        assert!(parsed.onboarding_completed);
     }
 
-    #[test]
-    fn fresh_settings_show_first_run_onboarding() {
-        assert!(!Settings::default().onboarding_completed);
-    }
 }
