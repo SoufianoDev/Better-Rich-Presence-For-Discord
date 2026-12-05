@@ -40,6 +40,7 @@ function App() {
   const [view, setViewState] = useState<View>("now");
   const tabRefs = useRef<(HTMLButtonElement | null)[]>([]);
   const mainRef = useRef<HTMLElement>(null);
+  const previousReadyConnectionRef = useRef(false);
   const countedSuccessfulSessionRef = useRef(false);
 
   // The views share one scroll area, so each view opens at its top.
@@ -98,11 +99,16 @@ function App() {
   };
 
   useEffect(() => {
+    if (!settings) return;
+
+    const connectionReady =
+      connectionInfo.connected && connectionInfo.state === "Connected";
+    const becameReady = connectionReady && !previousReadyConnectionRef.current;
+    previousReadyConnectionRef.current = connectionReady;
+
     if (
-      !settings ||
       !settings.global_enabled ||
-      !connectionInfo.connected ||
-      connectionInfo.state !== "Connected" ||
+      !becameReady ||
       countedSuccessfulSessionRef.current
     ) {
       return;
