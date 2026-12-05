@@ -102,6 +102,7 @@ function App() {
       !settings ||
       !settings.global_enabled ||
       !connectionInfo.connected ||
+      connectionInfo.state !== "Connected" ||
       countedSuccessfulSessionRef.current
     ) {
       return;
@@ -116,7 +117,7 @@ function App() {
       countedSuccessfulSessionRef.current = false;
       console.error("Failed to record a successful Discord session:", error);
     });
-  }, [settings, connectionInfo.connected, updateSettings]);
+  }, [settings, connectionInfo.connected, connectionInfo.state, updateSettings]);
 
   const showSupportReminder = Boolean(
     settings &&
