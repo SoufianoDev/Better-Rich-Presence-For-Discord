@@ -283,10 +283,19 @@ export function BrowserModeActivationDialog({
                   Extension repository and installation guide
                   <ExternalLink size={12} aria-hidden />
                 </a>
+                <a
+                  href={`${EXTENSION_REPOSITORY}/actions/workflows/verify.yml`}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center gap-1.5 text-[11px] font-bold text-link underline underline-offset-2"
+                >
+                  Download experimental packages from GitHub Actions
+                  <ExternalLink size={12} aria-hidden />
+                </a>
                 <p className="text-[10px] leading-relaxed text-muted-ink">
-                  Downloadable packages appear in GitHub Releases after a
-                  version is published. If no package is listed yet, the
-                  release has not been published.
+                  For a temporary build before the first release, open the
+                  Verify workflow, select its latest successful run, and
+                  download the Chromium or Firefox artifact.
                 </p>
               </div>
             </div>
