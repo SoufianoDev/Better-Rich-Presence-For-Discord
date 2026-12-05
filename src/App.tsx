@@ -84,6 +84,7 @@ function App() {
 
   const handleOnboardingComplete = async () => {
     if (!settings) return;
+    setIsFirstRunGuideOpen(true);
     if (!settings.onboarding_completed) {
       await updateSettings({ ...settings, onboarding_completed: true });
     }
