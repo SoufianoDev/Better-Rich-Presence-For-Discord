@@ -9,7 +9,7 @@ interface ModeSelectorProps {
   disabled?: boolean;
 }
 
-/** Central Desktop/Browser switch. The mode itself is never buried in Settings. */
+/** Central Desktop/Web switch. The mode itself is never buried in Settings. */
 export function ModeSelector({
   browserMode,
   onChange,
@@ -113,7 +113,7 @@ export function ModeSelector({
             browserMode ? "text-white" : "text-ink"
           }`}
         >
-          Browser
+          Web
         </button>
       </div>
 
