@@ -1,6 +1,4 @@
-# main-window Specification
-
-## MODIFIED Requirements
+## ADDED Requirements
 
 ### Requirement: First-run guide overlay
 
