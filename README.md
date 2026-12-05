@@ -153,7 +153,7 @@ Discord Desktop must remain running, and the Discord account signed in to the br
 
 Native Messaging registration is currently implemented on Windows and Linux. macOS is not supported yet; Firefox Snap/Flatpak may require Mozilla's Native Messaging portal or proxy.
 
-Browser Mode remains **In Development** until the core workflow has passed real end-to-end tests on supported browsers and platforms.
+Browser Mode remains **In Development** until the core workflow has passed real end-to-end tests on supported browsers and platforms. See the [manual verification checklist](docs/BrowserModeManualVerification.md) for the required browser and platform tests.
 
 ### Discord Application ID
 
