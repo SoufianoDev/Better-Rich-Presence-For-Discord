@@ -371,6 +371,10 @@ fn default_update_check_enabled() -> bool {
     false
 }
 
+fn default_onboarding_completed() -> bool {
+    true
+}
+
 /// User-configurable application settings, persisted via `tauri-plugin-store`.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Settings {
@@ -414,6 +418,10 @@ pub struct Settings {
     /// Whether new versions are looked up automatically.
     #[serde(default = "default_update_check_enabled")]
     pub update_check_enabled: bool,
+    /// Whether the first-run guide has been completed or skipped.
+    /// Missing in older settings files means the user has already used the app.
+    #[serde(default = "default_onboarding_completed")]
+    pub onboarding_completed: bool,
 }
 
 impl Default for Settings {
@@ -435,6 +443,7 @@ impl Default for Settings {
             claude_code_timeout_minutes: default_claude_code_timeout_minutes(),
             claude_code_show_chat_title: default_claude_code_show_chat_title(),
             update_check_enabled: default_update_check_enabled(),
+            onboarding_completed: false,
         }
     }
 }
@@ -964,5 +973,11 @@ mod tests {
         assert!(!parsed.claude_code_show_chat_title);
         assert!(parsed.discord_application_id.is_empty());
         assert!(!parsed.use_custom_discord_application_id);
+        assert!(parsed.onboarding_completed);
+    }
+
+    #[test]
+    fn fresh_settings_show_first_run_onboarding() {
+        assert!(!Settings::default().onboarding_completed);
     }
 }
