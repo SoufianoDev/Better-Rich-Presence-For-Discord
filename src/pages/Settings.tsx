@@ -431,26 +431,6 @@ export function Settings({ settings, onSave, onOpenFirstRunGuide, update }: Sett
         </SettingRow>
       </Group>
 
-      <Group title="Activity detection">
-        <DetectionDetails status={platformStatus} />
-      </Group>
-
-      <Group title="Help">
-        <SettingRow
-          label="First-run guide"
-          description="Reopen the welcome guide and review the Discord connection and Application ID setup."
-        >
-          <button
-            type="button"
-            className="shrink-0 px-2.5 py-1 neo-border-2 neo-press bg-primary text-white text-[12px] font-extrabold font-display uppercase"
-            style={{ borderRadius: "4px" }}
-            onClick={onOpenFirstRunGuide}
-          >
-            Open guide
-          </button>
-        </SettingRow>
-      </Group>
-
       {/* Save bar stays at the bottom of the view while scrolling */}
       <div
         className="sticky bottom-0 -mx-4 px-4 pt-3 pb-4 bg-canvas"
@@ -467,4 +447,20 @@ export function Settings({ settings, onSave, onOpenFirstRunGuide, update }: Sett
       </div>
     </div>
   );
-}
+}      <Group title="Help">
+        <SettingRow
+          label="First-run guide"
+          description="Reopen the welcome guide and review the Discord connection and Application ID setup."
+        >
+          <button
+            type="button"
+            className="shrink-0 px-2.5 py-1 neo-border-2 neo-press bg-primary text-white text-[12px] font-extrabold font-display uppercase"
+            style={{ borderRadius: "4px" }}
+            onClick={onOpenFirstRunGuide}
+          >
+            Open guide
+          </button>
+        </SettingRow>
+      </Group>
+
+
