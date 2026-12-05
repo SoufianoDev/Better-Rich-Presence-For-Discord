@@ -68,7 +68,7 @@ export function BrowserModeActivationDialog({
   const handleKeyDown = (event: React.KeyboardEvent<HTMLElement>) => {
     if (event.key === "Escape") {
       event.preventDefault();
-      onBack();
+      if (!isRefreshing) onBack();
       return;
     }
 
@@ -153,6 +153,7 @@ export function BrowserModeActivationDialog({
                 type="button"
                 className={buttonSecondary}
                 onClick={onBack}
+                disabled={isRefreshing}
               >
                 <ArrowLeft size={14} aria-hidden />
                 Go back
@@ -161,6 +162,7 @@ export function BrowserModeActivationDialog({
                 type="button"
                 className={buttonPrimary}
                 onClick={onAccept}
+                disabled={isRefreshing}
               >
                 Continue
                 <ArrowRight size={14} aria-hidden />
@@ -307,7 +309,7 @@ export function BrowserModeActivationDialog({
                 type="button"
                 className={buttonPrimary}
                 onClick={onContinue}
-                disabled={!hasLiveConnection}
+                disabled={!hasLiveConnection || isRefreshing}
                 title={hasLiveConnection ? "Continue to Browser Mode" : "Connect the extension first"}
               >
                 Continue
