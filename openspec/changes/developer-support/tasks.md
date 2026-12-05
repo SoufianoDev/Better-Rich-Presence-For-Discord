@@ -26,10 +26,10 @@
 
 ## 5. Verification
 
-- [ ] 5.1 Run Rust tests and legacy settings deserialization tests
-- [ ] 5.2 Run `bun run build`
-- [ ] 5.3 Run `bun run compiler:check`
-- [ ] 5.4 Run the GitHub Actions verification workflow
+- [x] 5.1 Run Rust tests and legacy settings deserialization tests
+- [x] 5.2 Run `bun run build`
+- [x] 5.3 Run `bun run compiler:check`
+- [x] 5.4 Run the GitHub Actions verification workflow
 - [ ] 5.5 Manually verify the reminder threshold and dismissal behavior
 
 ## 6. Documentation
