@@ -378,7 +378,7 @@ fn default_onboarding_completed() -> bool {
 /// User-configurable application settings, persisted via `tauri-plugin-store`.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Settings {
-    /// Optional user-owned Discord Application ID, persisted locally; empty uses the original app ID.
+    /// Optional user-owned Discord Application ID, persisted locally; empty uses the built-in app ID.
     #[serde(default)]
     pub discord_application_id: String,
     /// Whether to use the user's own Discord application instead of the original one.
