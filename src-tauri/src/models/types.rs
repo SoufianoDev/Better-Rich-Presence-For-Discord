@@ -383,6 +383,9 @@ pub struct Settings {
     /// Publish to a selected Discord Web tab instead of Discord Desktop.
     #[serde(default)]
     pub browser_mode_enabled: bool,
+    /// Whether the user has acknowledged the Browser Mode experimental warning.
+    #[serde(default)]
+    pub browser_mode_warning_acknowledged: bool,
     /// Whether idle detection is enabled.
     pub idle_enabled: bool,
     /// Minutes of inactivity before switching to Idle presence.
@@ -422,6 +425,7 @@ impl Default for Settings {
             discord_application_id: String::new(),
             use_custom_discord_application_id: false,
             browser_mode_enabled: false,
+            browser_mode_warning_acknowledged: false,
             idle_enabled: true,
             idle_threshold_minutes: 5,
             idle_message: String::from("Away"),
@@ -964,5 +968,11 @@ mod tests {
         assert!(!parsed.claude_code_show_chat_title);
         assert!(parsed.discord_application_id.is_empty());
         assert!(!parsed.use_custom_discord_application_id);
+        assert!(!parsed.browser_mode_warning_acknowledged);
+    }
+
+    #[test]
+    fn fresh_settings_do_not_acknowledge_browser_mode_warning() {
+        assert!(!Settings::default().browser_mode_warning_acknowledged);
     }
 }

@@ -103,7 +103,7 @@
 | **280+ Pre-Configured Apps & 390+ Icons** | Out-of-the-box catalog (`apps.json`) with full-color brand icons sourced from theSVG ([`docs/Icons.md`](docs/Icons.md)). |
 | **Claude Code Integration** | Live coding status via local HTTP lifecycle hooks with one-click setup in Settings. |
 | **Windows & Linux Support** | Native Win32 detection on Windows; X11, GNOME Wayland, Hyprland, Sway, and process-scan fallback on Linux. |
-| **Discord Web Browser Mode (Beta)** | Publish activity to a selected Discord Web tab through the companion extension and Native Messaging host. The extension reads the signed-in Discord user ID and display name from Discord Web memory; the numeric ID controls account verification and failover. The adapter uses undocumented Discord Web internals and may break after updates. It does not read tokens, cookies, Discord page storage, messages, or browsing history. |
+| **Browser Mode (In Development)** | An experimental mode that uses the companion extension to read the selected Discord Web tab and account context. Activity is still published through Discord Desktop RPC, so Discord Desktop must remain open and both clients must use the same account. The extension does not read tokens, cookies, messages, or browsing history. Real browser end-to-end testing is still required. |
 | **Dynamic & Priority List Modes** | Follow the app in focus as you switch windows, or keep your highest-ranked app shown in Discord. Pick the mode at the top of the Apps tab; a tooltip explains each one. |
 | **Anti-Flicker & Idle Detection** | Smooth debounced transitions and automatic idle status when you step away. |
 | **In-App Updates** | Tells you when a new version is out and installs it, signature-checked, when you ask. Can be turned off in Settings. |
@@ -137,20 +137,27 @@ The app itself:
 
 To show an app that is not in the catalog, add its executable in the **Apps** tab.
 
-### Discord Web Browser Mode (Beta)
+### Browser Mode (In Development)
 
-Browser Mode publishes to Discord Web instead of Discord Desktop:
+Browser Mode uses Discord Web to provide the selected tab and account context. The desktop application still publishes activity through Discord Desktop RPC; this is not a standalone Discord Web publisher.
 
-1. Download the Chromium or Firefox package from the extension repository’s latest successful [Verify workflow](https://github.com/SoufianoDev/Discord-Web-Rich-Presence-Extension/actions/workflows/verify.yml) and install it in the intended browser. The package is currently loaded as an unpacked/temporary extension; it is not published in browser stores.
+Before using it:
+
+1. Download the companion extension from its [GitHub Releases](https://github.com/SoufianoDev/Discord-Web-Rich-Presence-Extension/releases) page when a package is available. Until the first tagged release is published, use the latest successful [Verify workflow](https://github.com/SoufianoDev/Discord-Web-Rich-Presence-Extension/actions/workflows/verify.yml) run and download the Chromium or Firefox artifact. Follow the extension repository's browser-specific installation guide.
 2. Open Discord Web and sign in to the account you want to use.
-3. Start Better Rich Presence and enable **Use Discord Web** in **Settings → Discord**. The desktop app registers its Native Messaging host for detected Chrome, Edge, Brave, Vivaldi, and Firefox profiles on Linux and Windows.
-4. Open the extension popup and select the tab showing the intended Discord account. Account matching and failover use the numeric Discord user ID read from Discord Web memory; the displayed name is only for recognition.
+3. Open the extension popup, select the Discord Web tab, and choose **Use this account**.
+4. In Better Rich Presence, select **Browser** in the mode selector. The first activation explains the experimental status and checks for a live extension connection.
+5. Continue only after the desktop app detects the extension.
 
-Browser Mode remains experimental because the extension uses undocumented Discord Web internals. It can stop working after Discord updates its web client. Native Messaging registration on macOS is not implemented; Firefox Snap/Flatpak may require Mozilla’s Native Messaging portal/proxy.
+Discord Desktop must remain running, and the Discord account signed in to the browser must match the desktop account. The extension relies on undocumented Discord Web internals and may stop working after Discord updates its web client.
+
+Native Messaging registration is currently implemented on Windows and Linux. macOS is not supported yet; Firefox Snap/Flatpak may require Mozilla's Native Messaging portal or proxy.
+
+Browser Mode remains **In Development** until the core workflow has passed real end-to-end tests on supported browsers and platforms. See the [manual verification checklist](docs/BrowserModeManualVerification.md) for the required browser and platform tests.
 
 ### Discord Application ID
 
-The original Better Rich Presence Application ID is used by default, so no setup is required. To use an application you own, turn on **Use my own Discord Application ID** in **Settings → Discord**, then paste its Application ID from [Discord Developer Portal → General Information](https://discord.com/developers/applications). The value is saved locally; turning the toggle off switches back to the original ID without deleting your custom ID. No bot token or client secret is needed.
+Official releases use this fork's built-in Discord Application ID, so no setup is required. To use an application you own, turn on **Use my own Discord Application ID** in **Settings → Discord**, then paste its Application ID from [Discord Developer Portal → General Information](https://discord.com/developers/applications). The value is saved locally; turning the toggle off switches back to the built-in ID without deleting your custom ID. Local development builds may not include a built-in ID, in which case you can enter an ID you own. No bot token or client secret is needed.
 
 You can also override the saved value for a launch with the same environment variable on Linux and Windows:
 
@@ -222,7 +229,7 @@ A free, MIT-licensed desktop app that sets your Discord Rich Presence automatica
 
 ### Do I need a Discord Developer Portal application or a token?
 
-No. The app uses the original project's public Application ID by default. You can optionally use your own ID from Developer Portal → General Information. The ID is saved locally; no bot token, client secret, or Discord account login is requested.
+No. Official releases use the fork's built-in Application ID, so no Developer Portal setup is needed. You can optionally use your own ID from Developer Portal → General Information. The ID is saved locally; no bot token, client secret, or Discord account login is requested.
 
 ### Does it work on both Windows and Linux?
 
