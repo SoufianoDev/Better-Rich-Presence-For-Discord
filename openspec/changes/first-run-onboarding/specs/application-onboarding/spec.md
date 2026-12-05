@@ -1,10 +1,4 @@
-# application-onboarding Specification
-
-## Purpose
-
-Defines the first-run introduction for Better Rich Presence and explains the built-in Discord Application ID and the optional personal Application ID setup.
-
-## Requirements
+## ADDED Requirements
 
 ### Requirement: First-run guide for new installations
 
