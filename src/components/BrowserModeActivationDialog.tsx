@@ -62,6 +62,16 @@ export function BrowserModeActivationDialog({
   const registeredBrowsers = status?.installed_browsers ?? [];
   const hasLiveConnection = connectedBrowsers.length > 0;
   const readiness = getBrowserModeReadiness(status);
+  const dialogHeading =
+    readiness === "ready"
+      ? "Browser Mode is ready"
+      : readiness === "account-mismatch"
+        ? "Use the same Discord account"
+        : readiness === "account-unverified"
+          ? "Waiting for Desktop account verification"
+          : readiness === "target-missing"
+            ? "Select a Discord Web account"
+            : "Connect the companion extension";
   const canContinue = readiness === "ready";
 
   useEffect(() => {
@@ -186,17 +196,16 @@ export function BrowserModeActivationDialog({
                   Browser Mode setup
                 </p>
                 <h2 id="browser-mode-dialog-title" className="text-[18px] font-extrabold">
-                  No active extension connection detected
+                  {dialogHeading}
                 </h2>
               </div>
             </div>
 
             <div id="browser-mode-dialog-description" className="flex flex-col gap-3">
               <p className="text-[12px] leading-relaxed text-muted-ink">
-                Better Rich Presence could not find a live connection to the
-                companion extension. This does not prove that the extension is
-                uninstalled: the browser may be closed, the extension may be
-                disabled, or Native Messaging may be unavailable.
+                Browser Mode is enabled only when the extension is connected,
+                a Discord Web tab is selected, and that account matches the
+                one signed in to Discord Desktop.
               </p>
 
               <div className="neo-card flex flex-col gap-2 bg-surface-black p-3">
@@ -260,11 +269,12 @@ export function BrowserModeActivationDialog({
                 )}
               </div>
 
-              <div className="flex flex-col gap-2">
-                <div className="flex items-center gap-2">
-                  <Download size={16} className="text-primary" aria-hidden />
-                  <h3 className="text-[13px] font-bold">Install the companion extension</h3>
-                </div>
+              {!hasLiveConnection && (
+                <div className="flex flex-col gap-2">
+                  <div className="flex items-center gap-2">
+                    <Download size={16} className="text-primary" aria-hidden />
+                    <h3 className="text-[13px] font-bold">Install the companion extension</h3>
+                  </div>
                 <ol className="list-inside list-decimal space-y-1.5 text-[11px] leading-relaxed text-muted-ink">
                   <li>
                     Open the extension's{" "}
@@ -316,12 +326,13 @@ export function BrowserModeActivationDialog({
                   Download experimental packages from GitHub Actions
                   <ExternalLink size={12} aria-hidden />
                 </a>
-                <p className="text-[10px] leading-relaxed text-muted-ink">
-                  For a temporary build before the first release, open the
-                  Verify workflow, select its latest successful run, and
-                  download the Chromium or Firefox artifact.
-                </p>
-              </div>
+                  <p className="text-[10px] leading-relaxed text-muted-ink">
+                    For a temporary build before the first release, open the
+                    Verify workflow, select its latest successful run, and
+                    download the Chromium or Firefox artifact.
+                  </p>
+                </div>
+              )}
             </div>
 
             {error && (
@@ -336,6 +347,7 @@ export function BrowserModeActivationDialog({
                 type="button"
                 className={buttonSecondary}
                 onClick={onBack}
+                disabled={isRefreshing}
               >
                 <ArrowLeft size={14} aria-hidden />
                 Back to Desktop Mode
