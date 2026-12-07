@@ -149,30 +149,37 @@ test("Desktop Mode keeps its existing waiting and disconnected states", () => {
 
 
 test("Browser Mode activation requires a live extension connection", () => {
-  expect(getBrowserModeReadiness(null)).toBe("connection-missing");
-  expect(getBrowserModeReadiness(browser())).toBe("connection-missing");
+  expect(getBrowserModeReadiness(null, false)).toBe("connection-missing");
+  expect(getBrowserModeReadiness(browser(), true)).toBe("connection-missing");
 });
 
 test("Browser Mode activation requires a selected Discord Web account", () => {
   expect(getBrowserModeReadiness(browser({
     connected_browsers: ["chrome"],
-  }))).toBe("target-missing");
+  }), true)).toBe("target-missing");
 });
 
 test("Browser Mode activation blocks a different Discord account", () => {
   expect(getBrowserModeReadiness(selected({
     account_matches_desktop: false,
-  }))).toBe("account-mismatch");
+  }), true)).toBe("account-mismatch");
 });
 
 test("Browser Mode activation waits until the Desktop account can be verified", () => {
   expect(getBrowserModeReadiness(selected({
     account_matches_desktop: null,
-  }))).toBe("account-unverified");
+  }), true)).toBe("account-unverified");
 });
 
 test("Browser Mode activation is ready only for a selected matching account", () => {
   expect(getBrowserModeReadiness(selected({
     account_matches_desktop: true,
-  }))).toBe("ready");
+  }), true)).toBe("ready");
+});
+
+
+test("Browser Mode activation waits for a live Discord Desktop connection", () => {
+  expect(getBrowserModeReadiness(selected({
+    account_matches_desktop: true,
+  }), false)).toBe("desktop-disconnected");
 });
