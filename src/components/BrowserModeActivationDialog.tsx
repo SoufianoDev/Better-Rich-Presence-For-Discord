@@ -28,6 +28,7 @@ const BROWSER_NAMES: Record<string, string> = {
 interface BrowserModeActivationDialogProps {
   step: "warning" | "extension";
   status: BrowserBridgeStatus | null;
+  discordConnected: boolean;
   isRefreshing: boolean;
   error: string | null;
   onBack: () => void;
@@ -49,6 +50,7 @@ function browserNames(values: string[]) {
 export function BrowserModeActivationDialog({
   step,
   status,
+  discordConnected,
   isRefreshing,
   error,
   onBack,
@@ -61,7 +63,7 @@ export function BrowserModeActivationDialog({
   const connectedBrowsers = status?.connected_browsers ?? [];
   const registeredBrowsers = status?.installed_browsers ?? [];
   const hasLiveConnection = connectedBrowsers.length > 0;
-  const readiness = getBrowserModeReadiness(status);
+  const readiness = getBrowserModeReadiness(status, discordConnected);
   const dialogHeading =
     readiness === "ready"
       ? "Browser Mode is ready"
@@ -229,6 +231,12 @@ export function BrowserModeActivationDialog({
                     <CheckCircle2 size={15} aria-hidden />
                     Connected to {browserNames(connectedBrowsers)}. The selected
                     Discord Web account matches Discord Desktop.
+                  </p>
+                ) : readiness === "desktop-disconnected" ? (
+                  <p className="text-[12px] leading-relaxed text-yellow-accent">
+                    Discord Desktop is not connected yet. Open it and sign in
+                    to the account you intend to use in both Discord clients,
+                    then check again.
                   </p>
                 ) : readiness === "account-mismatch" ? (
                   <p role="alert" className="text-[12px] leading-relaxed text-danger">
