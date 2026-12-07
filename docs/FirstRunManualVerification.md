@@ -10,6 +10,10 @@ The automated Verify workflow covers the frontend build, React Compiler coverage
 - [ ] Open Settings → Help → Open guide. The guide reopens without resetting saved settings.
 - [ ] Upgrade using a valid settings file created before the onboarding field existed. The new guide does not appear.
 - [ ] Test an official release build: no personal Application ID is requested.
+- [ ] Enter an Application ID you own, save it, and confirm it replaces the ID configured for the build.
+- [ ] Turn off Use my own Discord Application ID and confirm the build's configured ID is used again without deleting the saved personal ID.
+- [ ] Turn the custom-ID option back on and confirm the previously saved personal ID is still present.
+- [ ] Confirm the application stores the custom Application ID in the local settings store and never asks for a Bot Token or Client Secret.
 - [ ] Test a local development build without a build-time Application ID: the guide explains that a personal ID may be needed, and Settings remains available.
 - [ ] Confirm neither the guide nor Settings requests a Bot Token, Client Secret, password, or Discord account token.
 
