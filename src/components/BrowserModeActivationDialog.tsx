@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 import { useEffect, useRef } from "react";
 import { BrowserBridgeStatus } from "../types";
+import { getBrowserModeReadiness } from "../utils/browserModeReadiness";
 
 const EXTENSION_REPOSITORY =
   "https://github.com/SoufianoDev/Discord-Web-Rich-Presence-Extension";
@@ -60,6 +61,8 @@ export function BrowserModeActivationDialog({
   const connectedBrowsers = status?.connected_browsers ?? [];
   const registeredBrowsers = status?.installed_browsers ?? [];
   const hasLiveConnection = connectedBrowsers.length > 0;
+  const readiness = getBrowserModeReadiness(status);
+  const canContinue = readiness === "ready";
 
   useEffect(() => {
     firstActionRef.current?.focus();
@@ -212,10 +215,29 @@ export function BrowserModeActivationDialog({
                   </button>
                 </div>
 
-                {hasLiveConnection ? (
+                {readiness === "ready" ? (
                   <p className="flex items-center gap-2 text-[12px] font-semibold text-green-accent">
                     <CheckCircle2 size={15} aria-hidden />
-                    Connected to {browserNames(connectedBrowsers)}
+                    Connected to {browserNames(connectedBrowsers)}. The selected
+                    Discord Web account matches Discord Desktop.
+                  </p>
+                ) : readiness === "account-mismatch" ? (
+                  <p role="alert" className="text-[12px] leading-relaxed text-danger">
+                    The selected Discord Web account does not match the account
+                    signed in to Discord Desktop. Sign in to the same account
+                    in both, select the browser tab again, and check again.
+                  </p>
+                ) : readiness === "account-unverified" ? (
+                  <p className="text-[12px] leading-relaxed text-yellow-accent">
+                    The extension is connected and a tab is selected, but
+                    Discord Desktop has not reported an account to compare yet.
+                    Keep Discord Desktop open and signed in, then check again.
+                  </p>
+                ) : readiness === "target-missing" ? (
+                  <p className="text-[12px] leading-relaxed text-yellow-accent">
+                    The extension is connected, but no Discord Web account is
+                    selected. Open Discord Web, use the extension popup to
+                    select the intended tab, choose Use this account, and check again.
                   </p>
                 ) : registeredBrowsers.length > 0 ? (
                   <>
@@ -225,8 +247,7 @@ export function BrowserModeActivationDialog({
                     <p className="text-[11px] leading-relaxed text-muted-ink">
                       The desktop app registered its connection host for these
                       browsers, but no extension is connected right now. Open
-                      one of them, enable the extension, select your Discord
-                      Web tab in its popup, then check again.
+                      one of them, enable the extension, then check again.
                     </p>
                   </>
                 ) : (
@@ -323,8 +344,12 @@ export function BrowserModeActivationDialog({
                 type="button"
                 className={buttonPrimary}
                 onClick={onContinue}
-                disabled={!hasLiveConnection || isRefreshing}
-                title={hasLiveConnection ? "Continue to Browser Mode" : "Connect the extension first"}
+                disabled={!canContinue || isRefreshing}
+                title={
+                  canContinue
+                    ? "Continue to Browser Mode"
+                    : "Connect the extension, select a Discord Web tab, and verify that both accounts match"
+                }
               >
                 Continue
                 <ArrowRight size={14} aria-hidden />
