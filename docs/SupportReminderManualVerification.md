@@ -7,7 +7,7 @@ Run these checks in a desktop build using a fresh settings store or a test profi
 ## Session counting
 
 - [ ] No reminder is shown before three successful Discord sessions.
-- [ ] A session is counted only when sharing is enabled and Discord RPC reaches the Connected state.
+- [ ] A session is counted when sharing is enabled and the Discord RPC connection flag is true, including when presence state is Paused by Game or Updating.
 - [ ] Starting the app with sharing disabled does not count an already-connected Discord RPC session.
 - [ ] Enabling sharing while Discord is already connected counts that eligible session once.
 - [ ] Repeated settings updates while the same connection remains active do not increment the count again.
