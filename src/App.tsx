@@ -91,7 +91,7 @@ function App() {
       return;
     }
 
-    const readiness = getBrowserModeReadiness(currentStatus);
+    const readiness = getBrowserModeReadiness(currentStatus, connectionInfo.connected);
     if (readiness !== "ready") {
       setBrowserDialog("extension");
       setBrowserActivationError(getBrowserModeReadinessMessage(readiness));
@@ -167,7 +167,7 @@ function App() {
     setBrowserActivationError(null);
 
     const currentStatus = await refreshBrowserStatus();
-    const readiness = getBrowserModeReadiness(currentStatus);
+    const readiness = getBrowserModeReadiness(currentStatus, connectionInfo.connected);
     if (readiness !== "ready") {
       setBrowserActivationError(getBrowserModeReadinessMessage(readiness));
       setIsCheckingBrowserConnection(false);
