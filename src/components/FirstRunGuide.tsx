@@ -222,19 +222,24 @@ export function FirstRunGuide({ onComplete }: FirstRunGuideProps) {
                   No setup required
                 </span>
                 <p className="text-[12px] leading-relaxed text-muted-ink">
-                  Official releases already include the project's built-in
-                  Discord Application ID. You can continue without creating
-                  your own Discord application.
+                  Official releases are configured with the Application ID
+                  supplied for this build. You can start using the app without
+                  creating an application or entering an ID.
                 </p>
                 <p className="text-[11px] leading-relaxed text-muted-ink">
-                  Local development builds may not include a built-in ID. If
-                  you're running a development build and Discord cannot connect,
-                  enter an Application ID you own in Settings → Discord.
+                  Local development builds may not include a configured ID. If
+                  you're running one and Discord cannot connect, you can use an
+                  Application ID you own in Settings → Discord.
                 </p>
               </div>
               <div className="flex flex-col gap-2">
                 <p className="text-[13px] font-bold text-ink">
-                  Prefer to use an application you own?
+                  Prefer to use an application you control?
+                </p>
+                <p className="text-[11px] leading-relaxed text-muted-ink">
+                  You can replace the ID configured for this build with one
+                  from your own Discord application. This lets you use an
+                  application identity that you manage.
                 </p>
                 <ol className="list-inside list-decimal space-y-1 text-[12px] leading-relaxed text-muted-ink">
                   <li>Open Discord Developer Portal.</li>
@@ -262,9 +267,20 @@ export function FirstRunGuide({ onComplete }: FirstRunGuideProps) {
                   </button>
                 </div>
                 <p className="text-[11px] leading-relaxed text-muted-ink">
-                  Only the numeric Application ID is needed. Never enter a Bot
-                  Token, Client Secret, or account token.
+                  Your Application ID is saved in this installation's local
+                  settings. Discord classifies Application IDs as developer
+                  credentials, so keep your own ID confidential and never
+                  commit it to source control. Only the numeric ID is needed;
+                  never enter a Bot Token, Client Secret, or account token.
                 </p>
+                <a
+                  href="https://support-dev.discord.com/hc/en-us/articles/8562894815383-Discord-Developer-Terms-of-Service"
+                  target="_blank"
+                  rel="noreferrer"
+                  className="text-[11px] font-semibold text-link underline underline-offset-2"
+                >
+                  Read Discord's Developer Terms
+                </a>
               </div>
             </div>
           )}
