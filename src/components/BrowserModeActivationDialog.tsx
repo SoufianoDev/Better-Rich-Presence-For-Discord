@@ -288,60 +288,59 @@ export function BrowserModeActivationDialog({
                   <ol className="list-inside list-decimal space-y-1.5 text-[11px] leading-relaxed text-muted-ink">
                     <li>
                       Open the extension's{" "}
-                    <a
-                      href={EXTENSION_RELEASES}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="font-semibold text-link underline underline-offset-2"
-                    >
-                      GitHub Releases
-                    </a>{" "}
-                    page and download the package for your browser.
-                  </li>
-                  <li>
-                    For Chrome, Chromium, Edge, Brave, or Vivaldi: extract the
-                    package, open the browser's extensions page, enable
-                    Developer mode, choose Load unpacked, and select the
-                    directory that directly contains manifest.json. For a
-                    Releases ZIP this is the chromium folder; for a Verify
-                    artifact it is the artifact extraction directory.
-                  </li>
-                  <li>
-                    For Firefox: follow the repository's Firefox instructions
-                    and select manifest.json from the extracted firefox folder
-                    or artifact directory. Unsigned builds load temporarily
-                    and are removed when Firefox restarts.
-                  </li>
-                  <li>
-                    Open Discord Web, sign in, open the extension popup, select
-                    the Discord tab, and choose Use this account.
-                  </li>
-                  <li>Return here and select Check again.</li>
+                      <a
+                        href={EXTENSION_RELEASES}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="font-semibold text-link underline underline-offset-2"
+                      >
+                        GitHub Releases
+                      </a>{" "}
+                      page and download the package for your browser.
+                    </li>
+                    <li>
+                      For Chrome, Chromium, Edge, Brave, or Vivaldi: extract the
+                      package, open the browser's extensions page, enable
+                      Developer mode, choose Load unpacked, and select the
+                      directory that directly contains manifest.json. For a
+                      Releases ZIP this is the chromium folder; for a Verify
+                      artifact it is the artifact extraction directory.
+                    </li>
+                    <li>
+                      For Firefox: follow the repository's Firefox instructions
+                      and select manifest.json from the extracted firefox folder
+                      or artifact directory. Unsigned builds load temporarily
+                      and are removed when Firefox restarts.
+                    </li>
+                    <li>
+                      Open Discord Web, sign in, open the extension popup, select
+                      the Discord tab, and choose Use this account.
+                    </li>
+                    <li>Return here and select Check again.</li>
                   </ol>
-                <a
-                  href={EXTENSION_REPOSITORY}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="inline-flex items-center gap-1.5 text-[11px] font-bold text-link underline underline-offset-2"
-                >
-                  Extension repository and installation guide
-                  <ExternalLink size={12} aria-hidden />
-                </a>
-                <a
-                  href={`${EXTENSION_REPOSITORY}/actions/workflows/verify.yml`}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="inline-flex items-center gap-1.5 text-[11px] font-bold text-link underline underline-offset-2"
-                >
-                  Download experimental packages from GitHub Actions
-                  <ExternalLink size={12} aria-hidden />
-                </a>
+                  <a
+                    href={EXTENSION_REPOSITORY}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex items-center gap-1.5 text-[11px] font-bold text-link underline underline-offset-2"
+                  >
+                    Extension repository and installation guide
+                    <ExternalLink size={12} aria-hidden />
+                  </a>
+                  <a
+                    href={`${EXTENSION_REPOSITORY}/actions/workflows/verify.yml`}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex items-center gap-1.5 text-[11px] font-bold text-link underline underline-offset-2"
+                  >
+                    Download experimental packages from GitHub Actions
+                    <ExternalLink size={12} aria-hidden />
+                  </a>
                   <p className="text-[10px] leading-relaxed text-muted-ink">
                     For a temporary build before the first release, open the
                     Verify workflow, select its latest successful run, and
                     download the Chromium or Firefox artifact.
-                  </p>
-                </div>
+                  </p>                </div>
               )}
             </div>
 
