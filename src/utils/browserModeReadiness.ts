@@ -2,6 +2,7 @@ import type { BrowserBridgeStatus } from "../types";
 
 export type BrowserModeReadiness =
   | "connection-missing"
+  | "desktop-disconnected"
   | "target-missing"
   | "account-mismatch"
   | "account-unverified"
@@ -13,6 +14,7 @@ export type BrowserModeReadiness =
  */
 export function getBrowserModeReadiness(
   status: BrowserBridgeStatus | null,
+  desktopConnected: boolean,
 ): BrowserModeReadiness {
   if (!status || status.connected_browsers.length === 0) {
     return "connection-missing";
@@ -20,6 +22,10 @@ export function getBrowserModeReadiness(
 
   if (!status.active_browser || status.target_tab_id === null) {
     return "target-missing";
+  }
+
+  if (!desktopConnected) {
+    return "desktop-disconnected";
   }
 
   if (status.account_matches_desktop === false) {
@@ -39,6 +45,8 @@ export function getBrowserModeReadinessMessage(
   switch (readiness) {
     case "connection-missing":
       return "The extension is not connected. Open the supported browser, enable the extension, and check again.";
+    case "desktop-disconnected":
+      return "Discord Desktop is not connected yet. Open Discord Desktop, sign in to the account you want to use, and check again.";
     case "target-missing":
       return "The extension is connected, but no Discord Web account is selected. Choose the intended Discord Web tab in the extension popup, select Use this account, and check again.";
     case "account-mismatch":
