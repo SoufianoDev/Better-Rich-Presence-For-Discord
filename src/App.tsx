@@ -41,8 +41,7 @@ function App() {
   const tabRefs = useRef<(HTMLButtonElement | null)[]>([]);
   const mainRef = useRef<HTMLElement>(null);
   const previousCountableSessionRef = useRef(false);
-  const countAttemptedForSessionRef = useRef(false);
-  const countedSuccessfulSessionRef = useRef(false);
+  const supportSessionCountAttemptedRef = useRef(false);
 
   // The views share one scroll area, so each view opens at its top.
   const setView = (next: View) => {
@@ -106,28 +105,22 @@ function App() {
 
     if (!countableSession) {
       previousCountableSessionRef.current = false;
-      countAttemptedForSessionRef.current = false;
       return;
     }
 
     const becameCountableSession = !previousCountableSessionRef.current;
     previousCountableSessionRef.current = true;
 
-    if (
-      !becameCountableSession ||
-      countAttemptedForSessionRef.current ||
-      countedSuccessfulSessionRef.current
-    ) {
+    if (!becameCountableSession || supportSessionCountAttemptedRef.current) {
       return;
     }
 
-    countAttemptedForSessionRef.current = true;
+    // Lock the single per-process attempt before starting the asynchronous save.
+    supportSessionCountAttemptedRef.current = true;
     const nextSessionCount = Math.min(settings.support_successful_sessions + 1, 1000);
     void updateSettings({
       ...settings,
       support_successful_sessions: nextSessionCount,
-    }).then(() => {
-      countedSuccessfulSessionRef.current = true;
     }).catch((error) => {
       console.error("Failed to record a successful Discord session:", error);
     });
