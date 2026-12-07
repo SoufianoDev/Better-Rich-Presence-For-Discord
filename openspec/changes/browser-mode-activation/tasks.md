@@ -15,9 +15,9 @@
 - [x] 3.2 Add the extension-not-detected setup dialog
 - [x] 3.3 Add browser-specific installation and troubleshooting instructions
 - [x] 3.4 Add Check again and Continue actions
-- [x] 3.7 Require a selected Discord Web tab, live Desktop RPC connection, and verified matching account before activation
 - [x] 3.5 Keep Desktop Mode selected on cancellation
 - [x] 3.6 Use Browser Mode naming consistently
+- [x] 3.7 Require a selected Discord Web tab, live Desktop RPC connection, and verified matching account before activation
 
 ## 4. Documentation
 
