@@ -67,13 +67,15 @@ export function BrowserModeActivationDialog({
   const dialogHeading =
     readiness === "ready"
       ? "Browser Mode is ready"
-      : readiness === "account-mismatch"
-        ? "Use the same Discord account"
-        : readiness === "account-unverified"
-          ? "Waiting for Desktop account verification"
-          : readiness === "target-missing"
-            ? "Select a Discord Web account"
-            : "Connect the companion extension";
+      : readiness === "desktop-disconnected"
+        ? "Connect Discord Desktop"
+        : readiness === "account-mismatch"
+          ? "Use the same Discord account"
+          : readiness === "account-unverified"
+            ? "Waiting for Desktop account verification"
+            : readiness === "target-missing"
+              ? "Select a Discord Web account"
+              : "Connect the companion extension";
   const canContinue = readiness === "ready";
 
   useEffect(() => {
@@ -283,9 +285,9 @@ export function BrowserModeActivationDialog({
                     <Download size={16} className="text-primary" aria-hidden />
                     <h3 className="text-[13px] font-bold">Install the companion extension</h3>
                   </div>
-                <ol className="list-inside list-decimal space-y-1.5 text-[11px] leading-relaxed text-muted-ink">
-                  <li>
-                    Open the extension's{" "}
+                  <ol className="list-inside list-decimal space-y-1.5 text-[11px] leading-relaxed text-muted-ink">
+                    <li>
+                      Open the extension's{" "}
                     <a
                       href={EXTENSION_RELEASES}
                       target="_blank"
@@ -315,7 +317,7 @@ export function BrowserModeActivationDialog({
                     the Discord tab, and choose Use this account.
                   </li>
                   <li>Return here and select Check again.</li>
-                </ol>
+                  </ol>
                 <a
                   href={EXTENSION_REPOSITORY}
                   target="_blank"
