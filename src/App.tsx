@@ -5,6 +5,10 @@ import { StatusBand } from "./components/StatusBand";
 import { ModeSelector } from "./components/ModeSelector";
 import { BrowserModeActivationDialog } from "./components/BrowserModeActivationDialog";
 import { getBandState } from "./utils/bandState";
+import {
+  getBrowserModeReadiness,
+  getBrowserModeReadinessMessage,
+} from "./utils/browserModeReadiness";
 import { useBrowserBridgeStatus } from "./hooks/useBrowserBridgeStatus";
 import { UpdateBanner } from "./components/UpdateBanner";
 import { usePresence } from "./hooks/usePresence";
@@ -87,8 +91,10 @@ function App() {
       return;
     }
 
-    if (currentStatus.connected_browsers.length === 0) {
+    const readiness = getBrowserModeReadiness(currentStatus);
+    if (readiness !== "ready") {
       setBrowserDialog("extension");
+      setBrowserActivationError(getBrowserModeReadinessMessage(readiness));
       setIsCheckingBrowserConnection(false);
       return;
     }
@@ -161,10 +167,9 @@ function App() {
     setBrowserActivationError(null);
 
     const currentStatus = await refreshBrowserStatus();
-    if (!currentStatus || currentStatus.connected_browsers.length === 0) {
-      setBrowserActivationError(
-        "The extension is no longer connected. Check the browser and try again.",
-      );
+    const readiness = getBrowserModeReadiness(currentStatus);
+    if (readiness !== "ready") {
+      setBrowserActivationError(getBrowserModeReadinessMessage(readiness));
       setIsCheckingBrowserConnection(false);
       return;
     }
