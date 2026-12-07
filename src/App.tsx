@@ -370,6 +370,7 @@ function App() {
         <BrowserModeActivationDialog
           step={browserDialog}
           status={browserStatus}
+          discordConnected={connectionInfo.connected}
           isRefreshing={isCheckingBrowserConnection}
           error={browserActivationError}
           onBack={handleBrowserDialogBack}
