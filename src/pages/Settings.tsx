@@ -218,7 +218,7 @@ export function Settings({ settings, onSave, onOpenFirstRunGuide, update }: Sett
       <Group title="Discord">
         <SettingRow
           label="Use my own Discord Application ID"
-          description="Off: use the Application ID configured in this build. On: use your own Application ID from Discord Developer Portal."
+          description="Off: use the ID configured for this build. On: use an Application ID you own instead."
         >
           <Toggle
             label="Use my own Discord Application ID"
@@ -229,7 +229,7 @@ export function Settings({ settings, onSave, onOpenFirstRunGuide, update }: Sett
         {draft.use_custom_discord_application_id && (
           <SettingRow
             label="Custom Application ID"
-            description="Copy the Application ID from your app's General Information page. Saved locally."
+            description="Copy the Application ID from your app's General Information page. Saved in this installation's local settings."
           >
             <input
               aria-label="Custom Discord Application ID"
@@ -252,9 +252,28 @@ export function Settings({ settings, onSave, onOpenFirstRunGuide, update }: Sett
             Enter a valid 17–20 digit Application ID.
           </p>
         )}
-        {!draft.use_custom_discord_application_id && (
+        {draft.use_custom_discord_application_id ? (
           <p className="pb-3 text-[12px] leading-snug text-muted-ink">
-            If this build has no built-in Application ID, enable this option and enter your own ID to connect. The custom ID remains saved when this switch is off.
+            Use an application identity you manage instead of the ID configured
+            for this build. Discord classifies Application IDs as developer
+            credentials, so keep your ID confidential and do not commit it to
+            source control. Only the numeric ID is required; never enter a Bot
+            Token or Client Secret. See{" "}
+            <a
+              href="https://support-dev.discord.com/hc/en-us/articles/8562894815383-Discord-Developer-Terms-of-Service"
+              target="_blank"
+              rel="noreferrer"
+              className="font-semibold text-link underline underline-offset-2"
+            >
+              Discord's Developer Terms
+            </a>.
+          </p>
+        ) : (
+          <p className="pb-3 text-[12px] leading-snug text-muted-ink">
+            Official releases use the Application ID configured for this build.
+            Some local development builds do not include one; enable this
+            option and enter an ID you own to connect. Your custom ID remains
+            saved when this switch is off.
           </p>
         )}
         <p className="pb-3 text-[12px] leading-snug text-muted-ink">
