@@ -14,6 +14,10 @@ Run this checklist on Windows and Linux with Discord Desktop signed in. Test eac
 - [ ] The dialog distinguishes registered Native Messaging hosts from active extension connections.
 - [ ] Check again refreshes status and reports a newly connected extension.
 - [ ] Continue performs a fresh connection check before enabling Browser Mode.
+- [ ] A connected extension with no selected Discord Web tab keeps Browser Mode disabled and explains how to select an account.
+- [ ] A selected Web account that differs from Discord Desktop is blocked with a clear mismatch status.
+- [ ] A selected matching account is still blocked while Discord Desktop RPC is disconnected.
+- [ ] After Discord Desktop reconnects, Check again verifies the account and enables Continue only for the matching account.
 - [ ] Closing the dialog or choosing Back to Desktop Mode leaves Desktop Mode selected.
 - [ ] After the warning has been acknowledged, another activation attempt skips the warning but still checks the extension connection.
 
