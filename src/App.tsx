@@ -102,10 +102,7 @@ function App() {
   useEffect(() => {
     if (!settings) return;
 
-    const countableSession =
-      settings.global_enabled &&
-      connectionInfo.connected &&
-      connectionInfo.state === "Connected";
+    const countableSession = settings.global_enabled && connectionInfo.connected;
 
     if (!countableSession) {
       previousCountableSessionRef.current = false;
@@ -134,7 +131,7 @@ function App() {
     }).catch((error) => {
       console.error("Failed to record a successful Discord session:", error);
     });
-  }, [settings, connectionInfo.connected, connectionInfo.state, updateSettings]);
+  }, [settings, connectionInfo.connected, updateSettings]);
 
   const showSupportReminder = Boolean(
     settings &&
