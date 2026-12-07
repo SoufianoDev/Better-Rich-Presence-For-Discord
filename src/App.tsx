@@ -40,7 +40,8 @@ function App() {
   const [view, setViewState] = useState<View>("now");
   const tabRefs = useRef<(HTMLButtonElement | null)[]>([]);
   const mainRef = useRef<HTMLElement>(null);
-  const previousReadyConnectionRef = useRef(false);
+  const previousCountableSessionRef = useRef(false);
+  const countAttemptedForSessionRef = useRef(false);
   const countedSuccessfulSessionRef = useRef(false);
 
   // The views share one scroll area, so each view opens at its top.
@@ -101,26 +102,36 @@ function App() {
   useEffect(() => {
     if (!settings) return;
 
-    const connectionReady =
-      connectionInfo.connected && connectionInfo.state === "Connected";
-    const becameReady = connectionReady && !previousReadyConnectionRef.current;
-    previousReadyConnectionRef.current = connectionReady;
+    const countableSession =
+      settings.global_enabled &&
+      connectionInfo.connected &&
+      connectionInfo.state === "Connected";
+
+    if (!countableSession) {
+      previousCountableSessionRef.current = false;
+      countAttemptedForSessionRef.current = false;
+      return;
+    }
+
+    const becameCountableSession = !previousCountableSessionRef.current;
+    previousCountableSessionRef.current = true;
 
     if (
-      !settings.global_enabled ||
-      !becameReady ||
+      !becameCountableSession ||
+      countAttemptedForSessionRef.current ||
       countedSuccessfulSessionRef.current
     ) {
       return;
     }
 
-    countedSuccessfulSessionRef.current = true;
+    countAttemptedForSessionRef.current = true;
     const nextSessionCount = Math.min(settings.support_successful_sessions + 1, 1000);
     void updateSettings({
       ...settings,
       support_successful_sessions: nextSessionCount,
+    }).then(() => {
+      countedSuccessfulSessionRef.current = true;
     }).catch((error) => {
-      countedSuccessfulSessionRef.current = false;
       console.error("Failed to record a successful Discord session:", error);
     });
   }, [settings, connectionInfo.connected, connectionInfo.state, updateSettings]);
