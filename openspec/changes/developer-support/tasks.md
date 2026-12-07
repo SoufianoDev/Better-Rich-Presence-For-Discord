@@ -30,8 +30,8 @@
 - [x] 5.2 Run `bun run build`
 - [x] 5.3 Run `bun run compiler:check`
 - [x] 5.4 Run the GitHub Actions verification workflow
-- [ ] 5.5 Manually verify the reminder threshold and dismissal behavior
+- [ ] 5.5 Manually verify the reminder threshold, session counting, snooze, and dismissal behavior against [docs/SupportReminderManualVerification.md](../../../docs/SupportReminderManualVerification.md)
 
 ## 6. Documentation
 
-- [x] 6.1 N/A — no repository conventions or workflows changed
+- [x] 6.1 Add a reproducible manual verification checklist for session counting, reminder persistence, and developer credits
