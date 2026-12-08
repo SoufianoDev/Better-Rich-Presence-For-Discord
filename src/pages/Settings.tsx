@@ -1,3 +1,4 @@
+import { ChevronDown, ChevronUp } from "lucide-react";
 import { useEffect, useState } from "react";
 import { ClaudeCodeSection } from "../components/ClaudeCodeSection";
 import { DetectionDetails, DetectionHint } from "../components/DetectionStatus";
@@ -53,16 +54,39 @@ const NumberInput = ({
   unit: "sec" | "min";
 }) => (
   <div className="flex shrink-0 items-center gap-1.5">
-    <input
-      aria-label={label}
-      className="w-20 text-right neo-input text-[13px] py-1 pl-2 pr-1"
-      style={{ borderRadius: "6px" }}
-      type="number"
-      min={min}
-      max={max}
-      value={value}
-      onChange={(e) => onChange(parseInt(e.target.value) || min)}
-    />
+    <div className="relative w-20">
+      <input
+        aria-label={label}
+        className="w-full text-right neo-input neo-number-input text-[13px] py-1 pl-2 pr-6"
+        style={{ borderRadius: "6px" }}
+        type="number"
+        min={min}
+        max={max}
+        step={1}
+        value={value}
+        onChange={(e) => onChange(parseInt(e.target.value, 10) || min)}
+      />
+      <div className="neo-number-stepper" role="group" aria-label={`${label} controls`}>
+        <button
+          type="button"
+          className="neo-number-stepper-button"
+          aria-label={`Increase ${label}`}
+          disabled={value >= max}
+          onClick={() => onChange(Math.min(value + 1, max))}
+        >
+          <ChevronUp size={10} strokeWidth={2.5} />
+        </button>
+        <button
+          type="button"
+          className="neo-number-stepper-button"
+          aria-label={`Decrease ${label}`}
+          disabled={value <= min}
+          onClick={() => onChange(Math.max(value - 1, min))}
+        >
+          <ChevronDown size={10} strokeWidth={2.5} />
+        </button>
+      </div>
+    </div>
     <span aria-hidden="true" className="w-7 text-[12px] font-bold text-muted-ink">
       {unit}
     </span>
@@ -128,12 +152,15 @@ const UpdateRow = ({
       description={describeUpdate(status)}
     >
       <button
-        className="shrink-0 px-2.5 py-1 neo-border-2 neo-press bg-primary text-white text-[12px] font-extrabold font-display uppercase disabled:opacity-50 disabled:cursor-not-allowed"
+        type="button"
+        className="shrink-0 px-2.5 py-1 neo-border-2 neo-press-fixed bg-primary text-white text-[12px] font-extrabold font-display uppercase disabled:opacity-50 disabled:cursor-not-allowed"
         style={{ borderRadius: "4px" }}
         onClick={canInstall ? install : check}
         disabled={status.phase === "checking" || isInstalling(status)}
       >
-        {canInstall ? "Update now" : "Check now"}
+        <span className="neo-press-fixed__content">
+          {canInstall ? "Update now" : "Check now"}
+        </span>
       </button>
     </SettingRow>
   );
@@ -457,11 +484,11 @@ export function Settings({ settings, onSave, onOpenFirstRunGuide, update }: Sett
         >
           <button
             type="button"
-            className="shrink-0 px-2.5 py-1 neo-border-2 neo-press bg-primary text-white text-[12px] font-extrabold font-display uppercase"
+            className="shrink-0 px-2.5 py-1 neo-border-2 neo-press-fixed bg-primary text-white text-[12px] font-extrabold font-display uppercase"
             style={{ borderRadius: "4px" }}
             onClick={onOpenFirstRunGuide}
           >
-            Open guide
+            <span className="neo-press-fixed__content">Open guide</span>
           </button>
         </SettingRow>
       </Group>
