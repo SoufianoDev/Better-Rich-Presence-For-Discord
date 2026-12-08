@@ -9,7 +9,7 @@ interface ModeSelectorProps {
   disabled?: boolean;
 }
 
-/** Central Desktop/Web switch. The mode itself is never buried in Settings. */
+/** Central Desktop/Browser switch. The mode itself is never buried in Settings. */
 export function ModeSelector({
   browserMode,
   onChange,
@@ -18,10 +18,10 @@ export function ModeSelector({
   disabled = false,
 }: ModeSelectorProps) {
   const desktopRef = useRef<HTMLButtonElement>(null);
-  const webRef = useRef<HTMLButtonElement>(null);
+  const browserRef = useRef<HTMLButtonElement>(null);
 
-  const choose = (web: boolean) => {
-    if (!disabled && web !== browserMode) onChange(web);
+  const choose = (browser: boolean) => {
+    if (!disabled && browser !== browserMode) onChange(browser);
   };
 
   const onKeyDown = (event: React.KeyboardEvent) => {
@@ -33,7 +33,7 @@ export function ModeSelector({
     event.preventDefault();
     const next = !browserMode;
     choose(next);
-    (next ? webRef : desktopRef).current?.focus();
+    (next ? browserRef : desktopRef).current?.focus();
   };
 
   const mismatch = browserStatus?.account_matches_desktop === false;
@@ -102,7 +102,7 @@ export function ModeSelector({
           Desktop
         </button>
         <button
-          ref={webRef}
+          ref={browserRef}
           role="radio"
           aria-checked={browserMode}
           tabIndex={browserMode ? 0 : -1}
@@ -113,7 +113,7 @@ export function ModeSelector({
             browserMode ? "text-white" : "text-ink"
           }`}
         >
-          Web
+          Browser
         </button>
       </div>
 

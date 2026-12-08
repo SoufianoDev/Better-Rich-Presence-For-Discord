@@ -2,8 +2,15 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { Copy, Minus, Square, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { StatusBand } from "./components/StatusBand";
+import { FirstRunGuide } from "./components/FirstRunGuide";
+import { SupportReminder } from "./components/SupportReminder";
 import { ModeSelector } from "./components/ModeSelector";
+import { BrowserModeActivationDialog } from "./components/BrowserModeActivationDialog";
 import { getBandState } from "./utils/bandState";
+import {
+  getBrowserModeReadiness,
+  getBrowserModeReadinessMessage,
+} from "./utils/browserModeReadiness";
 import { useBrowserBridgeStatus } from "./hooks/useBrowserBridgeStatus";
 import { UpdateBanner } from "./components/UpdateBanner";
 import { usePresence } from "./hooks/usePresence";
@@ -13,7 +20,6 @@ import { useWindowMaximized } from "./hooks/useWindowMaximized";
 import { Apps } from "./pages/Apps";
 import { Dashboard } from "./pages/Dashboard";
 import { Settings } from "./pages/Settings";
-import { FirstRunGuide } from "./components/FirstRunGuide";
 
 const appWindow = getCurrentWindow();
 
@@ -35,12 +41,17 @@ function App() {
   const { settings, updateSettings } = useSettings();
   const [isFirstRunGuideOpen, setIsFirstRunGuideOpen] = useState(false);
   const { presenceState, connectionInfo } = usePresence();
-  const browserStatus = useBrowserBridgeStatus();
+  const { status: browserStatus, refresh: refreshBrowserStatus } = useBrowserBridgeStatus();
   const update = useUpdate();
   const isMaximized = useWindowMaximized();
   const [view, setViewState] = useState<View>("now");
+  const [browserDialog, setBrowserDialog] = useState<"warning" | "extension" | null>(null);
+  const [isCheckingBrowserConnection, setIsCheckingBrowserConnection] = useState(false);
+  const [browserActivationError, setBrowserActivationError] = useState<string | null>(null);
   const tabRefs = useRef<(HTMLButtonElement | null)[]>([]);
   const mainRef = useRef<HTMLElement>(null);
+  const previousCountableSessionRef = useRef(false);
+  const supportSessionCountAttemptedRef = useRef(false);
 
   // The views share one scroll area, so each view opens at its top.
   const setView = (next: View) => {
@@ -82,13 +93,118 @@ function App() {
     }
   };
 
+  const activateBrowserMode = async (sourceSettings: NonNullable<typeof settings>) => {
+    setIsCheckingBrowserConnection(true);
+    setBrowserActivationError(null);
+
+    const currentStatus = await refreshBrowserStatus();
+    if (!currentStatus) {
+      setBrowserDialog("extension");
+      setBrowserActivationError("Could not check the extension connection. Try again.");
+      setIsCheckingBrowserConnection(false);
+      return;
+    }
+
+    const readiness = getBrowserModeReadiness(currentStatus, connectionInfo.connected);
+    if (readiness !== "ready") {
+      setBrowserDialog("extension");
+      setBrowserActivationError(getBrowserModeReadinessMessage(readiness));
+      setIsCheckingBrowserConnection(false);
+      return;
+    }
+
+    try {
+      await updateSettings({ ...sourceSettings, browser_mode_enabled: true });
+      setBrowserDialog(null);
+      setBrowserActivationError(null);
+    } catch {
+      setBrowserActivationError("Could not enable Browser Mode. Desktop Mode is still active.");
+      setBrowserDialog("extension");
+    }
+    setIsCheckingBrowserConnection(false);
+  };
+
   const handleBrowserModeChange = async (browserMode: boolean) => {
     if (!settings || settings.browser_mode_enabled === browserMode) return;
-    try {
-      await updateSettings({ ...settings, browser_mode_enabled: browserMode });
-    } catch {
-      // `updateSettings` already logged it and restored the previous mode.
+
+    if (!browserMode) {
+      try {
+        await updateSettings({ ...settings, browser_mode_enabled: false });
+        setBrowserDialog(null);
+        setBrowserActivationError(null);
+      } catch {
+        // `updateSettings` already logged it and restored the previous mode.
+      }
+      return;
     }
+
+    if (!settings.browser_mode_warning_acknowledged) {
+      setBrowserActivationError(null);
+      setBrowserDialog("warning");
+      return;
+    }
+
+    await activateBrowserMode(settings);
+  };
+
+  const handleBrowserWarningContinue = async () => {
+    if (!settings || isCheckingBrowserConnection) return;
+    setIsCheckingBrowserConnection(true);
+    const acknowledgedSettings = {
+      ...settings,
+      browser_mode_warning_acknowledged: true,
+    };
+
+    try {
+      await updateSettings(acknowledgedSettings);
+      await activateBrowserMode(acknowledgedSettings);
+    } catch {
+      setBrowserActivationError("Could not save your choice. Please try again.");
+      setIsCheckingBrowserConnection(false);
+    }
+  };
+
+  const handleBrowserExtensionRetry = async () => {
+    if (isCheckingBrowserConnection) return;
+    setIsCheckingBrowserConnection(true);
+    setBrowserActivationError(null);
+    const currentStatus = await refreshBrowserStatus();
+    if (!currentStatus) {
+      setBrowserActivationError("Could not read the extension connection status. Try again.");
+    }
+    setIsCheckingBrowserConnection(false);
+  };
+
+  const handleBrowserExtensionContinue = async () => {
+    if (!settings || isCheckingBrowserConnection) return;
+    setIsCheckingBrowserConnection(true);
+    setBrowserActivationError(null);
+
+    const currentStatus = await refreshBrowserStatus();
+    const readiness = getBrowserModeReadiness(currentStatus, connectionInfo.connected);
+    if (readiness !== "ready") {
+      setBrowserActivationError(getBrowserModeReadinessMessage(readiness));
+      setIsCheckingBrowserConnection(false);
+      return;
+    }
+
+    try {
+      await updateSettings({
+        ...settings,
+        browser_mode_warning_acknowledged: true,
+        browser_mode_enabled: true,
+      });
+      setBrowserDialog(null);
+      setBrowserActivationError(null);
+    } catch {
+      setBrowserActivationError("Could not enable Browser Mode. Desktop Mode is still active.");
+    }
+    setIsCheckingBrowserConnection(false);
+  };
+
+  const handleBrowserDialogBack = () => {
+    setBrowserDialog(null);
+    setBrowserActivationError(null);
   };
 
   const selectViewAt = (index: number) => {
@@ -104,6 +220,64 @@ function App() {
     else if (e.key === "End") selectViewAt(VIEWS.length - 1);
     else return;
     e.preventDefault();
+  };
+
+  useEffect(() => {
+    if (!settings) return;
+
+    const countableSession = settings.global_enabled && connectionInfo.connected;
+
+    if (!countableSession) {
+      previousCountableSessionRef.current = false;
+      return;
+    }
+
+    const becameCountableSession = !previousCountableSessionRef.current;
+    previousCountableSessionRef.current = true;
+
+    if (!becameCountableSession || supportSessionCountAttemptedRef.current) {
+      return;
+    }
+
+    // Lock the single per-process attempt before starting the asynchronous save.
+    supportSessionCountAttemptedRef.current = true;
+    const nextSessionCount = Math.min(settings.support_successful_sessions + 1, 1000);
+    void updateSettings({
+      ...settings,
+      support_successful_sessions: nextSessionCount,
+    }).catch((error) => {
+      console.error("Failed to record a successful Discord session:", error);
+    });
+  }, [settings, connectionInfo.connected, updateSettings]);
+
+  const showSupportReminder = Boolean(
+    settings &&
+      view === "now" &&
+      settings.global_enabled &&
+      settings.support_successful_sessions >= 3 &&
+      !settings.support_prompt_dismissed &&
+      settings.support_prompt_snoozed_until <= Date.now()
+  );
+
+  const handleSupportMaybeLater = async () => {
+    if (!settings) return;
+    try {
+      await updateSettings({
+        ...settings,
+        support_prompt_snoozed_until: Date.now() + 30 * 24 * 60 * 60 * 1000,
+      });
+    } catch {
+      console.error("Failed to snooze the developer support reminder.");
+    }
+  };
+
+  const handleSupportDismiss = async () => {
+    if (!settings) return;
+    try {
+      await updateSettings({ ...settings, support_prompt_dismissed: true });
+    } catch {
+      console.error("Failed to dismiss the developer support reminder.");
+    }
   };
 
   useEffect(() => {
@@ -187,6 +361,7 @@ function App() {
         onChange={handleBrowserModeChange}
         browserStatus={browserStatus}
         discordConnected={connectionInfo.connected}
+        disabled={browserDialog !== null || isCheckingBrowserConnection}
       />
 
       {/* ── Update banner: only while a newer version is on offer ── */}
@@ -228,6 +403,12 @@ function App() {
         {/* ── Views: all mounted, only the selected one visible ── */}
         <main ref={mainRef} className="flex-1 overflow-y-auto">
           <div className={`${COLUMN} pt-2 pb-6`}>
+            {showSupportReminder && (
+              <SupportReminder
+                onMaybeLater={handleSupportMaybeLater}
+                onDismiss={handleSupportDismiss}
+              />
+            )}
             <section
               id="panel-now"
               role="tabpanel"
@@ -267,6 +448,19 @@ function App() {
           </div>
         </main>
       </div>
+      {browserDialog && (
+        <BrowserModeActivationDialog
+          step={browserDialog}
+          status={browserStatus}
+          discordConnected={connectionInfo.connected}
+          isRefreshing={isCheckingBrowserConnection}
+          error={browserActivationError}
+          onBack={handleBrowserDialogBack}
+          onAccept={handleBrowserWarningContinue}
+          onRefresh={handleBrowserExtensionRetry}
+          onContinue={handleBrowserExtensionContinue}
+        />
+      )}
     </div>
   );
 }

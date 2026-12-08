@@ -42,6 +42,8 @@ export interface Settings {
   use_custom_discord_application_id: boolean;
   /** Use the selected Discord Web account/tab as activity context; publishing still uses Discord Desktop RPC and requires the same account. */
   browser_mode_enabled: boolean;
+  /** Whether the user has acknowledged the Browser Mode experimental warning. */
+  browser_mode_warning_acknowledged: boolean;
   global_enabled: boolean;
   /** Whether the first-run guide has been completed or skipped. */
   onboarding_completed: boolean;
@@ -63,6 +65,12 @@ export interface Settings {
   claude_code_show_chat_title: boolean;
   /** Whether new versions are looked up automatically */
   update_check_enabled: boolean;
+  /** Number of separate sessions that successfully connected to Discord. */
+  support_successful_sessions: number;
+  /** Unix timestamp in milliseconds until the support reminder stays hidden. */
+  support_prompt_snoozed_until: number;
+  /** Whether the user permanently dismissed the support reminder. */
+  support_prompt_dismissed: boolean;
 }
 
 export type UpdatePhase =
