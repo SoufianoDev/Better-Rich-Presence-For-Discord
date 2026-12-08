@@ -371,10 +371,14 @@ fn default_update_check_enabled() -> bool {
     false
 }
 
+fn default_onboarding_completed() -> bool {
+    true
+}
+
 /// User-configurable application settings, persisted via `tauri-plugin-store`.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Settings {
-    /// Optional user-owned Discord Application ID, persisted locally; empty uses the original app ID.
+    /// Optional user-owned Discord Application ID, persisted locally; empty uses the built-in app ID.
     #[serde(default)]
     pub discord_application_id: String,
     /// Whether to use the user's own Discord application instead of the original one.
@@ -399,6 +403,10 @@ pub struct Settings {
     pub priority_mode_enabled: bool,
     /// Master switch to enable/disable the rich presence entirely.
     pub global_enabled: bool,
+    /// Whether the first-run guide has been completed or skipped.
+    /// Missing in older settings files means the user has already used the app.
+    #[serde(default = "default_onboarding_completed")]
+    pub onboarding_completed: bool,
     /// Whether an active Claude Code session takes priority over window detection.
     #[serde(default = "default_claude_code_enabled")]
     pub claude_code_enabled: bool,
@@ -430,6 +438,7 @@ impl Default for Settings {
             settle_delay_seconds: 3,
             priority_mode_enabled: true,
             global_enabled: true,
+            onboarding_completed: false,
             claude_code_enabled: default_claude_code_enabled(),
             claude_code_port: default_claude_code_port(),
             claude_code_timeout_minutes: default_claude_code_timeout_minutes(),
@@ -930,6 +939,27 @@ mod tests {
             effective_discord_application_id(true, ""),
             DEFAULT_CLIENT_ID
         );
+    }
+
+    #[test]
+    fn fresh_settings_show_first_run_onboarding() {
+        assert!(!Settings::default().onboarding_completed);
+    }
+
+    #[test]
+    fn legacy_settings_default_to_completed_onboarding() {
+        let legacy = r#"{
+            "idle_enabled": true,
+            "idle_threshold_minutes": 10,
+            "idle_message": "Away",
+            "autostart_enabled": false,
+            "debounce_seconds": 15,
+            "settle_delay_seconds": 3,
+            "priority_mode_enabled": true,
+            "global_enabled": true
+        }"#;
+        let parsed: Settings = serde_json::from_str(legacy).unwrap();
+        assert!(parsed.onboarding_completed);
     }
 
     #[test]

@@ -43,6 +43,8 @@ export interface Settings {
   /** Use the selected Discord Web account/tab as activity context; publishing still uses Discord Desktop RPC and requires the same account. */
   browser_mode_enabled: boolean;
   global_enabled: boolean;
+  /** Whether the first-run guide has been completed or skipped. */
+  onboarding_completed: boolean;
   idle_enabled: boolean;
   idle_threshold_minutes: number;
   idle_message: string;
