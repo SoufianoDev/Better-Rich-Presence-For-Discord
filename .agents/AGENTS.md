@@ -37,6 +37,7 @@
 
 - `.github/workflows/verify.yml` runs the cross-platform verification matrix on pushes to `main` and `dev`, and on pull requests targeting either branch. Keep these branch filters aligned with the repository's development and release flow.
 - `bun run test` runs all frontend unit tests under `tests/`; CI uses this aggregate command so new test files are included automatically.
+- `.github/workflows/linux-appimage.yml` builds and uploads a Linux AppImage on pushes to `main`, `dev`, and feature/fix branches, and can be started manually with workflow dispatch.
 
 ## Planning & Task Workflow (OpenSpec)
 
