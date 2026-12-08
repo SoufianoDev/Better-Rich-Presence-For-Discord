@@ -33,6 +33,11 @@
 - The compiler silently skips any function it cannot compile, which drops its memoization. Compiler 1.0 cannot compile `try { … } finally { … }` or conditional / logical expressions (`?:`, `&&`, `||`, `??`, `?.`) inside a `try` block: move the `finally` body after the `try/catch`, and compute conditions before the `try`.
 - Run `bun run compiler:check` after frontend changes; it fails and lists the file and line of any skipped function.
 
+## Continuous Integration
+
+- `.github/workflows/verify.yml` runs the cross-platform verification matrix on pushes to `main` and `dev`, and on pull requests targeting either branch. Keep these branch filters aligned with the repository's development and release flow.
+- `bun run test` runs all frontend unit tests under `tests/`; CI uses this aggregate command so new test files are included automatically.
+
 ## Planning & Task Workflow (OpenSpec)
 
 All planning in this repository goes through OpenSpec (`openspec/`). Tasks live in the change's `tasks.md` — never only in a chat plan, a TODO list, or an ad-hoc file.

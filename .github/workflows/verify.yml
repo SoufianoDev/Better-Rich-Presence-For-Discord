@@ -4,11 +4,13 @@ on:
   push:
     branches:
       - main
+      - dev
       - work/security-browser-foundation
       - fix/linux-wayland-ide-detection
   pull_request:
     branches:
       - main
+      - dev
 
 permissions:
   contents: read
@@ -45,8 +47,8 @@ jobs:
       - name: Check React Compiler coverage
         run: bun run compiler:check
 
-      - name: Test Browser Mode status reducer
-        run: bun run test:band
+      - name: Run frontend unit tests
+        run: bun run test
 
       - name: Format and test Rust backend
         working-directory: src-tauri

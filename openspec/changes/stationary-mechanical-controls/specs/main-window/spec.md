@@ -23,7 +23,7 @@ The title-bar minimize, maximize/restore and close buttons, the update-check act
 
 ### Requirement: Bounded numeric setting steppers
 
-Numeric fields in Settings SHALL provide integrated increment and decrement controls that respect the field's configured minimum and maximum. The fields SHALL remain editable as number inputs and retain native keyboard increment/decrement behavior.
+Numeric fields in Settings SHALL provide integrated increment and decrement controls that respect the field's configured minimum and maximum. The fields SHALL remain editable as number inputs. Directly entered values SHALL be normalized to the configured bounds when editing is committed, and Up/Down keyboard stepping SHALL obey the same bounds.
 
 #### Scenario: Increment and decrement within bounds
 
@@ -35,7 +35,19 @@ Numeric fields in Settings SHALL provide integrated increment and decrement cont
 - **WHEN** the current value equals the configured minimum or maximum
 - **THEN** the corresponding decrement or increment control is disabled
 
-#### Scenario: Keyboard editing
+#### Scenario: Direct entry is committed within bounds
 
-- **WHEN** a numeric field has focus and the user types a value or presses the Up or Down arrow key
-- **THEN** the number input remains editable and responds to native keyboard behavior
+- **WHEN** the user enters a value below the minimum or above the maximum and leaves the field
+- **THEN** the committed value is clamped to the configured minimum or maximum
+
+#### Scenario: Keyboard stepping stays within bounds
+
+- **WHEN** a numeric field has focus and the user presses the Up or Down arrow key
+- **THEN** the value changes by one where possible
+- **AND** the value never moves beyond the configured minimum or maximum
+
+#### Scenario: Direct numeric editing
+
+- **WHEN** the user types a value, including a multi-digit value or a temporary empty draft
+- **THEN** the input preserves the draft during editing
+- **AND** a valid value is committed when editing ends

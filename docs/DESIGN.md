@@ -294,7 +294,7 @@ Every interactive element has physical weight. Buttons, cards, and containers ar
 - **Thick Black Borders**: Every interactive container gets `border: 3px solid #000000` for high-contrast definition.
 - **Retro Display Elements**: Giant text uses `-webkit-text-stroke: 3px #000`; section labels are tilted solid-color tags with hard shadows.
 - **Interactive Press Effects**: Standard `.neo-press` controls use the arcade travel effect: hover translates `4px, 4px` and active press translates `6px, 6px`.
-- **Anchored Mechanical Controls**: Window controls and compact utility actions use `.neo-press-fixed`. Hover never translates the control; press collapses its hard shadow inward and shifts only its icon or label by `1px`, keeping the control anchored.
+- **Anchored Mechanical Controls**: Window controls and compact utility actions use `.neo-press-fixed`. Hover never translates the control; press collapses its hard shadow inward and shifts only the `.neo-press-fixed__content` wrapper by `1px`, keeping the control anchored without overriding transforms on the icon itself. Reduced-motion users do not receive the inner translation.
 - **Dot-grid Textures**: Content sections on the Onyx canvas use a subtle `radial-gradient` dot-grid pattern (`rgba(255,255,255,0.1) 2px`, 32px spacing) for texture.
 - **Diagonal Stripe Overlays**: Feature cards and CTA bands use repeating `45deg` stripe patterns (`rgba(0,0,0,0.05)`) for depth without gradients.
 - **Page rhythm**: Blurple hero → Magenta marquee → Onyx feature cards → Black demo band → Blurple performance → Magenta CTA → Yellow footer.
@@ -587,7 +587,7 @@ Media is presented at soft-cornered rectangles (`{rounded.lg}`–`{rounded.xl}`)
 
 - Use solid blocks of saturated colour (Blurple, Magenta, Yellow) as section backgrounds — never soft gradient meshes.
 - Apply `border: 3px solid #000` and `box-shadow: 6px 6px 0 #000` to every card, button, and container.
-- Use the standard `.neo-press` travel effect where the control is allowed to move; use `.neo-press-fixed` for anchored controls such as the title-bar, update-check and guide actions.
+- Use the standard `.neo-press` travel effect where the control is allowed to move; use `.neo-press-fixed` for anchored controls such as the title-bar, update-check and guide actions. Put movable icon or label content inside `.neo-press-fixed__content`.
 - Reserve `{colors.green}` for the single highest-intent CTA on a page; use `{colors.primary}` Blurple for everything else.
 - Shout with heavy all-caps display type (weight 700–800) and drop hard to body weight (400–500) for copy.
 - Use dot-grid patterns and diagonal stripes for texture instead of blurred gradients or noise.

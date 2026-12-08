@@ -323,7 +323,9 @@ function App() {
             title="Minimize"
             aria-label="Minimize"
           >
-            <Minus size={12} strokeWidth={3.5} />
+            <span className="neo-press-fixed__content">
+              <Minus size={12} strokeWidth={3.5} />
+            </span>
           </button>
           <button
             type="button"
@@ -333,11 +335,13 @@ function App() {
             title={isMaximized ? "Restore" : "Maximize"}
             aria-label={isMaximized ? "Restore" : "Maximize"}
           >
-            {isMaximized ? (
-              <Copy size={11} strokeWidth={3} className="-scale-x-100" />
-            ) : (
-              <Square size={11} strokeWidth={3} />
-            )}
+            <span className="neo-press-fixed__content">
+              {isMaximized ? (
+                <Copy size={11} strokeWidth={3} className="-scale-x-100" />
+              ) : (
+                <Square size={11} strokeWidth={3} />
+              )}
+            </span>
           </button>
           <button
             type="button"
@@ -347,7 +351,9 @@ function App() {
             title="Close"
             aria-label="Close"
           >
-            <X size={13} strokeWidth={3.5} />
+            <span className="neo-press-fixed__content">
+              <X size={13} strokeWidth={3.5} />
+            </span>
           </button>
         </div>
       </header>

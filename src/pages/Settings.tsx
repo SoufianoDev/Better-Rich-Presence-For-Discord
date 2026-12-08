@@ -7,6 +7,10 @@ import { describeUpdate, isInstalling } from "../components/UpdateBanner";
 import { usePlatformStatus } from "../hooks/usePlatformStatus";
 import { useBrowserBridgeStatus } from "../hooks/useBrowserBridgeStatus";
 import { Settings as SettingsType, UpdateStatus } from "../types";
+import {
+  resolveNumberInputDraft,
+  stepNumberInputValue,
+} from "../utils/numberInput";
 
 const BROWSER_NAMES: Record<string, string> = {
   chrome: "Chrome",
@@ -52,46 +56,81 @@ const NumberInput = ({
   min: number;
   max: number;
   unit: "sec" | "min";
-}) => (
-  <div className="flex shrink-0 items-center gap-1.5">
-    <div className="relative w-20">
-      <input
-        aria-label={label}
-        className="w-full text-right neo-input neo-number-input text-[13px] py-1 pl-2 pr-6"
-        style={{ borderRadius: "6px" }}
-        type="number"
-        min={min}
-        max={max}
-        step={1}
-        value={value}
-        onChange={(e) => onChange(parseInt(e.target.value, 10) || min)}
-      />
-      <div className="neo-number-stepper" role="group" aria-label={`${label} controls`}>
-        <button
-          type="button"
-          className="neo-number-stepper-button"
-          aria-label={`Increase ${label}`}
-          disabled={value >= max}
-          onClick={() => onChange(Math.min(value + 1, max))}
-        >
-          <ChevronUp size={10} strokeWidth={2.5} />
-        </button>
-        <button
-          type="button"
-          className="neo-number-stepper-button"
-          aria-label={`Decrease ${label}`}
-          disabled={value <= min}
-          onClick={() => onChange(Math.max(value - 1, min))}
-        >
-          <ChevronDown size={10} strokeWidth={2.5} />
-        </button>
+}) => {
+  const [draftValue, setDraftValue] = useState(String(value));
+
+  useEffect(() => {
+    setDraftValue(String(value));
+  }, [value]);
+
+  const currentValue = resolveNumberInputDraft(draftValue, value, min, max);
+
+  const commitDraft = () => {
+    const nextValue = resolveNumberInputDraft(draftValue, value, min, max);
+    setDraftValue(String(nextValue));
+    onChange(nextValue);
+  };
+
+  const stepValue = (direction: -1 | 1) => {
+    const nextValue = stepNumberInputValue(
+      draftValue,
+      value,
+      direction,
+      min,
+      max,
+    );
+    setDraftValue(String(nextValue));
+    onChange(nextValue);
+  };
+
+  return (
+    <div className="flex shrink-0 items-center gap-1.5">
+      <div className="relative w-20">
+        <input
+          aria-label={label}
+          className="w-full text-right neo-input neo-number-input text-[13px] py-1 pl-2 pr-6"
+          style={{ borderRadius: "6px" }}
+          type="number"
+          min={min}
+          max={max}
+          step={1}
+          value={draftValue}
+          onChange={(event) => setDraftValue(event.target.value)}
+          onBlur={commitDraft}
+          onKeyDown={(event) => {
+            if (event.key === "ArrowUp" || event.key === "ArrowDown") {
+              event.preventDefault();
+              stepValue(event.key === "ArrowUp" ? 1 : -1);
+            }
+          }}
+        />
+        <div className="neo-number-stepper" role="group" aria-label={`${label} controls`}>
+          <button
+            type="button"
+            className="neo-number-stepper-button"
+            aria-label={`Increase ${label}`}
+            disabled={currentValue >= max}
+            onClick={() => stepValue(1)}
+          >
+            <ChevronUp size={10} strokeWidth={2.5} />
+          </button>
+          <button
+            type="button"
+            className="neo-number-stepper-button"
+            aria-label={`Decrease ${label}`}
+            disabled={currentValue <= min}
+            onClick={() => stepValue(-1)}
+          >
+            <ChevronDown size={10} strokeWidth={2.5} />
+          </button>
+        </div>
       </div>
+      <span aria-hidden="true" className="w-7 text-[12px] font-bold text-muted-ink">
+        {unit}
+      </span>
     </div>
-    <span aria-hidden="true" className="w-7 text-[12px] font-bold text-muted-ink">
-      {unit}
-    </span>
-  </div>
-);
+  );
+};
 
 const Group = ({
   title,

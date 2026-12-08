@@ -21,9 +21,9 @@ Apply this variant only to the three title-bar buttons, the Check now / Update n
 
 ### 2. Replace native number spinners with bounded in-field controls
 
-Keep each field as a native `input type="number"` so keyboard editing and the Up/Down arrow keys continue to work. Hide only the browser's painted spinner affordance. Add two compact chevron buttons inside the existing field width.
+Keep each field as a native `input type="number"` and hide only the browser's painted spinner affordance. Add two compact chevron buttons inside the existing field width.
 
-The increment/decrement buttons use `type="button"`, expose action-specific accessible labels, disable at the configured bounds, and clamp their values to `min` / `max`. The existing input parsing and minimum fallback remain unchanged.
+Keep a local string draft while the user types so empty and partially entered values are not replaced after every keystroke. Commit the draft on blur, clamp the committed value to `min` / `max`, and restore the current value if the draft is empty or invalid. Route Up/Down through the same bounded stepping logic so keyboard interaction cannot move beyond either bound. The chevron buttons use `type="button"`, expose action-specific accessible labels, disable at the configured bounds, and step from the current draft.
 
 ### 3. Keep the existing design system local
 
