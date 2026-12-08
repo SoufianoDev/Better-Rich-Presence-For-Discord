@@ -343,10 +343,6 @@
     user-select: text;
     -webkit-user-select: text;
   }
-  .neo-number-input:focus-visible {
-    outline: 2px solid var(--primary);
-    outline-offset: -4px;
-  }
   .neo-number-input::-webkit-inner-spin-button,
   .neo-number-input::-webkit-outer-spin-button {
     -webkit-appearance: none;
