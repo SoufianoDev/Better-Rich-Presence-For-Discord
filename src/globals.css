@@ -193,6 +193,42 @@
     box-shadow: 0px 0px 0px var(--neo-shadow-color);
   }
 
+  /* ── Anchored Mechanical Press Effect ── */
+  .neo-press-fixed {
+    box-shadow: 4px 4px 0px var(--neo-shadow-color);
+    transition: box-shadow 0.1s ease, filter 0.1s ease;
+    cursor: pointer;
+  }
+  .neo-press-fixed:hover {
+    transform: none;
+    box-shadow: 4px 4px 0px var(--neo-shadow-color);
+    filter: brightness(1.06);
+  }
+  .neo-press-fixed:active {
+    transform: none;
+    box-shadow: inset 0 2px 0px var(--neo-shadow-color);
+    filter: brightness(0.92);
+  }
+  .neo-press-fixed:active > svg,
+  .neo-press-fixed:active > .neo-press-fixed__content {
+    transform: translateY(1px);
+  }
+  .neo-press-fixed > svg,
+  .neo-press-fixed > .neo-press-fixed__content {
+    transition: transform 0.1s ease;
+  }
+  .neo-press-fixed:disabled,
+  .neo-press-fixed:disabled:hover,
+  .neo-press-fixed:disabled:active {
+    box-shadow: 4px 4px 0px var(--neo-shadow-color);
+    filter: none;
+    cursor: not-allowed;
+  }
+  .neo-press-fixed:disabled > svg,
+  .neo-press-fixed:disabled > .neo-press-fixed__content {
+    transform: none;
+  }
+
   /* ── Dot-Grid Texture ── */
   .dot-grid {
     background-image: radial-gradient(
@@ -273,6 +309,55 @@
     outline: none;
   }
 
+  .neo-number-input {
+    appearance: textfield;
+    -moz-appearance: textfield;
+  }
+  .neo-number-input::-webkit-inner-spin-button,
+  .neo-number-input::-webkit-outer-spin-button {
+    -webkit-appearance: none;
+    margin: 0;
+  }
+  .neo-number-stepper {
+    position: absolute;
+    top: 3px;
+    right: 3px;
+    bottom: 3px;
+    display: flex;
+    width: 17px;
+    flex-direction: column;
+    overflow: hidden;
+    border-left: 1px solid var(--neo-border-color);
+    border-top-right-radius: 3px;
+    border-bottom-right-radius: 3px;
+  }
+  .neo-number-stepper-button {
+    display: flex;
+    min-height: 0;
+    flex: 1;
+    align-items: center;
+    justify-content: center;
+    color: var(--muted-ink);
+    background: transparent;
+    transition: color 0.1s ease, background-color 0.1s ease;
+    cursor: pointer;
+  }
+  .neo-number-stepper-button:first-child {
+    border-bottom: 1px solid var(--neo-border-color);
+  }
+  .neo-number-stepper-button:hover:not(:disabled) {
+    color: var(--ink);
+    background: var(--surface-indigo);
+  }
+  .neo-number-stepper-button:active:not(:disabled) {
+    color: #ffffff;
+    background: var(--primary);
+  }
+  .neo-number-stepper-button:disabled {
+    opacity: 0.35;
+    cursor: not-allowed;
+  }
+
   /* ── Toggle Switch (Arcade) ── */
   .neo-toggle {
     position: relative;
@@ -331,7 +416,15 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .neo-press, .neo-btn, .neo-tab, .neo-toggle, .neo-toggle-knob {
+  .neo-press,
+  .neo-press-fixed,
+  .neo-press-fixed > svg,
+  .neo-press-fixed > .neo-press-fixed__content,
+  .neo-number-stepper-button,
+  .neo-btn,
+  .neo-tab,
+  .neo-toggle,
+  .neo-toggle-knob {
     transition: none;
   }
 }
