@@ -35,7 +35,7 @@ const VIEWS: { id: View; label: string }[] = [
 const COLUMN = "w-full max-w-[560px] mx-auto px-4";
 
 const windowButton =
-  "w-6 h-6 flex items-center justify-center neo-border-2 neo-press";
+  "w-6 h-6 flex items-center justify-center neo-border-2 neo-press-fixed";
 
 function App() {
   const { settings, updateSettings } = useSettings();
@@ -316,6 +316,7 @@ function App() {
 
         <div className="flex gap-2 shrink-0">
           <button
+            type="button"
             onClick={() => appWindow.minimize()}
             className={`${windowButton} bg-yellow-accent text-ink-dark`}
             style={{ borderRadius: "4px" }}
@@ -325,6 +326,7 @@ function App() {
             <Minus size={12} strokeWidth={3.5} />
           </button>
           <button
+            type="button"
             onClick={() => appWindow.toggleMaximize()}
             className={`${windowButton} bg-green-accent text-ink-dark`}
             style={{ borderRadius: "4px" }}
@@ -338,6 +340,7 @@ function App() {
             )}
           </button>
           <button
+            type="button"
             onClick={() => appWindow.close()}
             className={`${windowButton} bg-danger text-white`}
             style={{ borderRadius: "4px" }}
