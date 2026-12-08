@@ -19,7 +19,7 @@
 - [x] 3.6 Test adaptive numeric display sizing against one-, two-, and four-digit bounds, including negative ranges
 - [x] 3.7 Confirm the Verify workflow runs on pushes to `dev`
 - [ ] 3.8 Verify the numeric control layout and mechanical press states in the target Ubuntu desktop session
-- [ ] 3.9 Confirm the Linux AppImage workflow runs on pushes to `dev` and uploads the build artifact
+- [ ] 3.9 Confirm the Linux AppImage workflow builds the current `dev` commit and uploads its artifact
 
 ## 4. Documentation
 
