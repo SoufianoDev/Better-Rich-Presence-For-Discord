@@ -39,3 +39,10 @@ export function stepNumberInputValue(
   );
   return clampNumberInputValue(currentValue + direction, min, max);
 }
+
+export function getNumberInputDisplayLength(min: number, max: number): number {
+  const minLength = String(Math.abs(Math.trunc(min))).length;
+  const maxLength = String(Math.abs(Math.trunc(max))).length;
+  const signLength = min < 0 || max < 0 ? 1 : 0;
+  return Math.max(minLength, maxLength) + signLength;
+}

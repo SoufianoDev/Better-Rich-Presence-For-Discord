@@ -33,6 +33,13 @@
 - The compiler silently skips any function it cannot compile, which drops its memoization. Compiler 1.0 cannot compile `try { … } finally { … }` or conditional / logical expressions (`?:`, `&&`, `||`, `??`, `?.`) inside a `try` block: move the `finally` body after the `try/catch`, and compute conditions before the `try`.
 - Run `bun run compiler:check` after frontend changes; it fails and lists the file and line of any skipped function.
 
+## Settings Numeric Controls
+
+- Build numeric Settings fields as separate, non-overlapping value and stepper regions. Center the editable value and size its region for the largest value allowed by the configured bounds.
+- Use a distinct theme-aware stepper rail with two equal stacked increment/decrement buttons and a visible divider.
+- Hover feedback must never translate or resize the buttons. During press, animate only an inner chevron wrapper; retain stationary outer bounds and respect `prefers-reduced-motion`.
+- Preserve editable drafts, accessible action labels, disabled states at the configured bounds, and bounded pointer and keyboard stepping.
+
 ## Continuous Integration
 
 - `.github/workflows/verify.yml` runs the cross-platform verification matrix on pushes to `main` and `dev`, and on pull requests targeting either branch. Keep these branch filters aligned with the repository's development and release flow.

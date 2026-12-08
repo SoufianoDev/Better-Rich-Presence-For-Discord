@@ -10,6 +10,8 @@ The numeric fields in Settings also expose browser-native spinner controls, whic
 - Keep hover feedback visible without translating the button or changing its layout position.
 - On press, collapse the hard shadow inward and move only the icon or label slightly, preserving the button's anchor.
 - Replace browser-native number-input spinners with integrated increment/decrement controls that respect each field's minimum and maximum.
+- Separate the numeric display from the stepper rail with a visible boundary; center the value and size its region according to the largest permitted value.
+- Give the stepper rail a distinct theme-aware color and divide it into two equal stacked buttons with stationary hover and inner-only mechanical press feedback.
 - Keep the existing `.neo-press` and `.neo-btn` behavior unchanged for unrelated controls.
 
 ## Capabilities

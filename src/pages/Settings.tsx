@@ -8,6 +8,7 @@ import { usePlatformStatus } from "../hooks/usePlatformStatus";
 import { useBrowserBridgeStatus } from "../hooks/useBrowserBridgeStatus";
 import { Settings as SettingsType, UpdateStatus } from "../types";
 import {
+  getNumberInputDisplayLength,
   resolveNumberInputDraft,
   stepNumberInputValue,
 } from "../utils/numberInput";
@@ -83,13 +84,17 @@ const NumberInput = ({
     onChange(nextValue);
   };
 
+  const displayLength = getNumberInputDisplayLength(min, max);
+
   return (
     <div className="flex shrink-0 items-center gap-1.5">
-      <div className="relative w-20">
+      <div
+        className="neo-number-control"
+        style={{ width: `calc(4rem + ${displayLength}ch)` }}
+      >
         <input
           aria-label={label}
-          className="w-full text-right neo-input neo-number-input text-[13px] py-1 pl-2 pr-6"
-          style={{ borderRadius: "6px" }}
+          className="neo-number-input"
           type="number"
           min={min}
           max={max}
@@ -112,7 +117,9 @@ const NumberInput = ({
             disabled={currentValue >= max}
             onClick={() => stepValue(1)}
           >
-            <ChevronUp size={10} strokeWidth={2.5} />
+            <span className="neo-number-stepper-content">
+              <ChevronUp size={11} strokeWidth={2.75} />
+            </span>
           </button>
           <button
             type="button"
@@ -121,7 +128,9 @@ const NumberInput = ({
             disabled={currentValue <= min}
             onClick={() => stepValue(-1)}
           >
-            <ChevronDown size={10} strokeWidth={2.5} />
+            <span className="neo-number-stepper-content">
+              <ChevronDown size={11} strokeWidth={2.75} />
+            </span>
           </button>
         </div>
       </div>

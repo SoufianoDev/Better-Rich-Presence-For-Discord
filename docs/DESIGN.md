@@ -295,6 +295,7 @@ Every interactive element has physical weight. Buttons, cards, and containers ar
 - **Retro Display Elements**: Giant text uses `-webkit-text-stroke: 3px #000`; section labels are tilted solid-color tags with hard shadows.
 - **Interactive Press Effects**: Standard `.neo-press` controls use the arcade travel effect: hover translates `4px, 4px` and active press translates `6px, 6px`.
 - **Anchored Mechanical Controls**: Window controls and compact utility actions use `.neo-press-fixed`. Hover never translates the control; press collapses its hard shadow inward and shifts only the `.neo-press-fixed__content` wrapper by `1px`, keeping the control anchored without overriding transforms on the icon itself. Reduced-motion users do not receive the inner translation.
+- **Settings Number Controls**: Numeric values are centered in a dedicated, width-adaptive input region. A neighboring Blurple stepper rail is separated by a hard border and split into two equal square buttons. Hover changes appearance without moving the button; active press compresses the button and shifts only its inner chevron wrapper by `1px`.
 - **Dot-grid Textures**: Content sections on the Onyx canvas use a subtle `radial-gradient` dot-grid pattern (`rgba(255,255,255,0.1) 2px`, 32px spacing) for texture.
 - **Diagonal Stripe Overlays**: Feature cards and CTA bands use repeating `45deg` stripe patterns (`rgba(0,0,0,0.05)`) for depth without gradients.
 - **Page rhythm**: Blurple hero → Magenta marquee → Onyx feature cards → Black demo band → Blurple performance → Magenta CTA → Yellow footer.
@@ -628,5 +629,6 @@ Rules that keep the window calm:
 - One loud element per view: the tilted "What friends see" tag on Now, the green "Add app" button on Apps, nothing on Settings.
 - Uppercase display type only for the brand, band label, tabs, section headings and buttons. Labels and help text are sentence case in Inter, never below 11 px.
 - Every on/off control is the shared arcade switch (`src/components/Toggle.tsx`), a real `role="switch"` button.
+- Numeric Settings fields use the shared bounded number control: centered editable value, separate colored stepper rail, equal stacked increment/decrement buttons, and stable hover geometry.
 - A choice between named options is the segmented control (`src/components/SegmentedControl.tsx`), a real `role="radiogroup"`: joined buttons inside one 3 px border, the selected option filled with Blurple `{colors.primary}`, never green. The presence mode selector at the top of Apps ("Dynamic" / "Priority list") is its only use so far.
 - An option that needs explaining carries a one-sentence hint. It shows in a small hard-bordered tooltip below the control on hover and on keyboard focus, hides on Escape, and is linked with `aria-describedby`. Keep hints friendly and under about 100 characters.

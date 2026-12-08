@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import {
   clampNumberInputValue,
+  getNumberInputDisplayLength,
   resolveNumberInputDraft,
   stepNumberInputValue,
 } from "../src/utils/numberInput";
@@ -32,4 +33,11 @@ test("steps up and down without crossing either bound", () => {
   expect(stepNumberInputValue("1", 10, -1, 1, 60)).toBe(1);
   expect(stepNumberInputValue("23", 10, 1, 1, 60)).toBe(24);
   expect(stepNumberInputValue("23", 10, -1, 1, 60)).toBe(22);
+});
+
+test("sizes the numeric display for the widest value allowed by its bounds", () => {
+  expect(getNumberInputDisplayLength(15, 60)).toBe(2);
+  expect(getNumberInputDisplayLength(1, 10)).toBe(2);
+  expect(getNumberInputDisplayLength(0, 9999)).toBe(4);
+  expect(getNumberInputDisplayLength(-99, 99)).toBe(3);
 });

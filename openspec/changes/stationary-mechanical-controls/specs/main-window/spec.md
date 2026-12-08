@@ -23,7 +23,7 @@ The title-bar minimize, maximize/restore and close buttons, the update-check act
 
 ### Requirement: Bounded numeric setting steppers
 
-Numeric fields in Settings SHALL provide integrated increment and decrement controls that respect the field's configured minimum and maximum. The fields SHALL remain editable as number inputs. Directly entered values SHALL be normalized to the configured bounds when editing is committed, and Up/Down keyboard stepping SHALL obey the same bounds.
+Numeric fields in Settings SHALL provide integrated increment and decrement controls that respect the field's configured minimum and maximum. The fields SHALL remain editable as number inputs. The displayed value SHALL be centered in a dedicated region that does not overlap the stepper rail, and its width SHALL adapt to the largest value permitted by the configured bounds. The adjacent stepper rail SHALL have a distinct background, a visible dividing border, and two equal vertically stacked button cells separated by a horizontal border. Hover SHALL NOT move or resize either button. Press SHALL provide mechanical feedback by compressing the button visually and moving only the inner chevron wrapper downward. Reduced-motion preferences SHALL suppress the inner movement. Directly entered values SHALL be normalized to the configured bounds when editing is committed, and Up/Down keyboard stepping SHALL obey the same bounds.
 
 #### Scenario: Increment and decrement within bounds
 
@@ -51,3 +51,34 @@ Numeric fields in Settings SHALL provide integrated increment and decrement cont
 - **WHEN** the user types a value, including a multi-digit value or a temporary empty draft
 - **THEN** the input preserves the draft during editing
 - **AND** a valid value is committed when editing ends
+
+#### Scenario: Numeric value stays centered in its own region
+
+- **WHEN** a user views or edits a numeric Settings field
+- **THEN** the value is centered in a dedicated input region
+- **AND** a visible border separates that region from the stepper rail
+- **AND** the value never overlaps the stepper buttons
+
+#### Scenario: Numeric display width follows the configured bounds
+
+- **WHEN** a numeric field has a minimum or maximum that requires more digits
+- **THEN** the value region is sized to fit the widest permitted value, including a sign when negative values are allowed
+- **AND** changing the current value does not shift the stepper rail
+
+#### Scenario: Stepper rail has distinct stacked buttons
+
+- **WHEN** a numeric field is rendered
+- **THEN** the stepper rail uses a distinct theme-aware background
+- **AND** it contains two equal vertically stacked button cells with a visible horizontal separator
+
+#### Scenario: Hover and press preserve the control anchor
+
+- **WHEN** the pointer hovers over or presses either stepper button
+- **THEN** the button's outer bounds and position remain unchanged
+- **AND** hover changes only its visual treatment
+- **AND** active press compresses the button and moves only the inner chevron wrapper downward
+
+#### Scenario: Reduced motion disables the chevron movement
+
+- **WHEN** the operating system requests reduced motion
+- **THEN** pressing a stepper button does not translate its inner chevron wrapper
