@@ -387,6 +387,9 @@ pub struct Settings {
     /// Publish to a selected Discord Web tab instead of Discord Desktop.
     #[serde(default)]
     pub browser_mode_enabled: bool,
+    /// Whether the user has acknowledged the Browser Mode experimental warning.
+    #[serde(default)]
+    pub browser_mode_warning_acknowledged: bool,
     /// Whether idle detection is enabled.
     pub idle_enabled: bool,
     /// Minutes of inactivity before switching to Idle presence.
@@ -422,6 +425,15 @@ pub struct Settings {
     /// Whether new versions are looked up automatically.
     #[serde(default = "default_update_check_enabled")]
     pub update_check_enabled: bool,
+    /// Number of separate app sessions that successfully connected to Discord.
+    #[serde(default)]
+    pub support_successful_sessions: u32,
+    /// Unix timestamp in milliseconds until the support reminder stays hidden.
+    #[serde(default)]
+    pub support_prompt_snoozed_until: i64,
+    /// Whether the user permanently dismissed the support reminder.
+    #[serde(default)]
+    pub support_prompt_dismissed: bool,
 }
 
 impl Default for Settings {
@@ -430,6 +442,7 @@ impl Default for Settings {
             discord_application_id: String::new(),
             use_custom_discord_application_id: false,
             browser_mode_enabled: false,
+            browser_mode_warning_acknowledged: false,
             idle_enabled: true,
             idle_threshold_minutes: 5,
             idle_message: String::from("Away"),
@@ -444,6 +457,9 @@ impl Default for Settings {
             claude_code_timeout_minutes: default_claude_code_timeout_minutes(),
             claude_code_show_chat_title: default_claude_code_show_chat_title(),
             update_check_enabled: default_update_check_enabled(),
+            support_successful_sessions: 0,
+            support_prompt_snoozed_until: 0,
+            support_prompt_dismissed: false,
         }
     }
 }
@@ -994,5 +1010,22 @@ mod tests {
         assert!(!parsed.claude_code_show_chat_title);
         assert!(parsed.discord_application_id.is_empty());
         assert!(!parsed.use_custom_discord_application_id);
+        assert!(!parsed.browser_mode_warning_acknowledged);
+        assert_eq!(parsed.support_successful_sessions, 0);
+        assert_eq!(parsed.support_prompt_snoozed_until, 0);
+        assert!(!parsed.support_prompt_dismissed);
+    }
+
+    #[test]
+    fn fresh_settings_do_not_acknowledge_browser_mode_warning() {
+        assert!(!Settings::default().browser_mode_warning_acknowledged);
+    }
+
+    #[test]
+    fn fresh_settings_start_with_no_support_prompt_history() {
+        let settings = Settings::default();
+        assert_eq!(settings.support_successful_sessions, 0);
+        assert_eq!(settings.support_prompt_snoozed_until, 0);
+        assert!(!settings.support_prompt_dismissed);
     }
 }
