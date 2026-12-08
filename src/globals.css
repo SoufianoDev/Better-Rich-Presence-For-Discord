@@ -320,9 +320,6 @@
     background-color: var(--surface-onyx);
     color: var(--ink);
   }
-  .neo-number-control:focus-within {
-    border-color: var(--primary);
-  }
   .neo-number-input {
     min-width: 0;
     width: 100%;
