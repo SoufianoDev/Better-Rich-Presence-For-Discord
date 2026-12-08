@@ -1,0 +1,77 @@
+name: First-run onboarding · Linux validation and AppImage
+
+on:
+  push:
+    branches:
+      - feat/first-run-guide-appimage-validation
+
+permissions:
+  contents: read
+
+jobs:
+  validate-and-build:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+
+      - name: Install Tauri and AppImage dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf xdg-utils libfuse2
+
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+
+      - name: Install frontend dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Check React Compiler
+        run: bun run compiler:check
+
+      - name: Build frontend
+        run: bun run build
+
+      - name: Check Rust formatting
+        working-directory: src-tauri
+        run: cargo fmt --all --check
+
+      - name: Run Rust tests
+        working-directory: src-tauri
+        run: cargo test --locked
+
+      - name: Run Rust Clippy
+        working-directory: src-tauri
+        run: cargo clippy --locked --all-targets
+
+      - name: Install OpenSpec CLI
+        run: |
+          curl -fsSL https://openspec.dev/cli/install.sh | OPENSPEC_VERSION=v2.3.0 OPENSPEC_INSTALL_DIR="$HOME/.local/bin" sh
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+
+      - name: Validate OpenSpec change
+        run: openspec validate "first-run-onboarding"
+
+      - name: Build Linux AppImage
+        env:
+          DISCORD_CLIENT_ID: ${{ secrets.DISCORD_CLIENT_ID }}
+        run: bun run tauri build --bundles appimage
+
+      - name: Generate AppImage checksum
+        run: |
+          set -euo pipefail
+          appimage="$(find src-tauri/target/release/bundle/appimage -maxdepth 1 -type f -name '*.AppImage' -print -quit)"
+          test -n "$appimage"
+          sha256sum "$appimage" > SHA256SUMS
+          ls -lh "$appimage" SHA256SUMS
+
+      - name: Upload Linux AppImage
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: first-run-onboarding-linux-x86_64-appimage
+          path: |
+            src-tauri/target/release/bundle/appimage/*.AppImage
+            SHA256SUMS
+          if-no-files-found: error
+          retention-days: 14
